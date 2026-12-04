@@ -13,7 +13,7 @@ bun install --frozen-lockfile && uv sync
 ## Verify — start here
 ```sh
 bun run test                                # pytest, then node --test; ~3s
-bun run build:eleventy && bun run check     # links + rdfa + document + contrast, ~1.5s
+bun run build:eleventy && bun run check     # links + rdfa + rdfa graph + document + contrast, ~3s
 bun run lint                                # the full prek hook set, ~17s
 ```
 
@@ -35,6 +35,7 @@ uv run --with typos typos
 bun run check:links                                 # the dir is already in package.json
 node scripts/site/check-links.mjs _eleventy_site    # …or pass it directly when you want a
 node scripts/site/check-rdfa.mjs _eleventy_site    #   different output dir
+bun run check:rdfa-graph                            # parse the RDFa, check the triples
 node scripts/site/check-document.mjs _eleventy_site
 node scripts/site/render-pdfs.mjs --dry-run         # list the PDFs that would render
 bun run check:agent-docs                            # AGENTS.md still resolves
@@ -75,6 +76,8 @@ reads `_eleventy_site/`.
 - `src/lib/*.mjs` — bib, jsonFeed and prefixes (all tested).
 - `src/styles/global.css` (~2500 lines) — the whole design system as CSS custom properties.
 - `src/content/**` — GENERATED, gitignored. Never edit.
+- `scripts/site/check_rdfa_graph.py` — the RDFa graph validator (pyRdfa); reads
+  `_eleventy_site/`, takes no arguments.
 - `scripts/site/*.py` — content pipeline: `migrate_posts`, `build_talkmap`,
   `build_expertise`, `academic_cv` (runs in `cv-academic.qmd`'s python cell),
   `optimize_artwork` (runs from `fetch-artwork.mjs`).

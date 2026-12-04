@@ -40,7 +40,13 @@ permalink: /cv.html
            that makes the label readable is what makes it machine-readable. A
            fact with no matching property is printed plainly rather than forced
            into an unrelated one. #}
+        {# A list of skills or languages is several values, not one string with
+           commas in it: each gets its own property. #}
+        {% if prop == 'knowsAbout' or prop == 'knowsLanguage' %}
+        <dd>{% for value in item.left.split(', ') %}{% if not loop.first %}, {% endif %}<span property="{{ prop }}">{{ value }}</span>{% endfor %}</dd>
+        {% else %}
         <dd{% if prop %} property="{{ prop }}"{% endif %}>{{ item.left }}</dd>
+        {% endif %}
       </div>
       {% endfor %}
     </dl>
@@ -108,13 +114,19 @@ permalink: /cv.html
       {% for entry in section.entries %}
       <li class="cv-entry"{% if isRole %} property="{{ entryProp }}" typeof="Role"{% endif %}>
         <div class="cv-entry__head">
-          <h3 class="cv-entry__title"{% if isRole %} property="roleName name"{% elif entryProp == 'award' %} property="award"{% endif %}>
+          {# The Role pattern: Person → hasOccupation/alumniOf → Role (dates, role
+             name) → hasOccupation/alumniOf → the Occupation or the school. #}
+          {% if isRole and entry.title %}
+          <h3 class="cv-entry__title"><span property="roleName">{% if entryProp == 'hasOccupation' %}<span property="hasOccupation" typeof="Occupation"><span property="name">{{ entry.role }}</span></span>{% else %}{{ entry.role }}{% endif %}</span>{% if entry.organization %}, {% if entryProp == 'alumniOf' %}<span property="alumniOf" typeof="EducationalOrganization"><span property="name">{{ entry.organization }}</span></span>{% else %}{{ entry.organization }}{% endif %}{% endif %}</h3>
+          {% else %}
+          <h3 class="cv-entry__title"{% if entryProp == 'award' %} property="award"{% endif %}>
             {# Awards entries carry no heading of their own; the label is the award. #}
             {{ entry.title or (entry.bullets[0].label if entry.bullets else section.label) }}
           </h3>
+          {% endif %}
           {% if entry.startYear %}
           <p class="cv-entry__range">
-            <span{% if isRole %} property="startDate"{% endif %}>{{ entry.startYear }}</span>{% if entry.current %} – present{% elif entry.endYear %} – <span{% if isRole %} property="endDate"{% endif %}>{{ entry.endYear }}</span>{% endif %}
+            <span{% if isRole %} property="startDate" datatype="xsd:gYear"{% endif %}>{{ entry.startYear }}</span>{% if entry.current %} – present{% elif entry.endYear %} – <span{% if isRole %} property="endDate" datatype="xsd:gYear"{% endif %}>{{ entry.endYear }}</span>{% endif %}
           </p>
           {% endif %}
         </div>

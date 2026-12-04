@@ -7,7 +7,11 @@ pagination:
 permalink: "/talks/{{ talk.id }}.html"
 eleventyExcludeFromCollections: true
 ---
-<article class="event-detail" vocab="https://schema.org/" typeof="Event" resource="{{ site.url }}{{ page.url }}">
+<article class="event-detail" vocab="https://schema.org/" typeof="Event" resource="{{ site.url }}{{ page.url }}#event">
+  {# The event, course or work has its own IRI, a fragment of this page. The
+     page is a WebPage (the breadcrumb says so), and one IRI cannot be both the
+     thing and the page about it without the types contradicting each other. #}
+  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
   <nav class="breadcrumb" aria-label="Breadcrumb">
     <ol class="breadcrumb__list" vocab="https://schema.org/" typeof="BreadcrumbList">
       <li property="itemListElement" typeof="ListItem">
@@ -34,7 +38,7 @@ eleventyExcludeFromCollections: true
     <p class="event-detail__meta">
       {% if talk.data.date %}<time property="startDate" datatype="xsd:date" datetime="{{ talk.data.date | readableDate }}">{{ talk.data.date | readableDate }}</time>{% endif %}
       {% if talk.data.venue %} · <span class="event-detail__venue" property="superEvent" typeof="Event"><span property="name"{% if talk.data.venueLang %} lang="{{ talk.data.venueLang }}"{% endif %}>{{ talk.data.venue }}</span></span>{% endif %}
-      {% if talk.data.location %} · <span property="location" typeof="Place"><span property="name">{{ talk.data.location }}</span></span>{% endif %}
+      {% if talk.data.location %} · <span property="location" typeof="Place"><span property="name address">{{ talk.data.location }}</span></span>{% endif %}
     </p>
     {% if talk.data.tags.length %}
     <ul class="tag-list" property="keywords" content="{{ talk.data.tags | join(', ') }}" aria-label="Tags">
@@ -50,7 +54,7 @@ eleventyExcludeFromCollections: true
   {% endif %}
 
   <p class="event-detail__links">
-    {% if talk.data.url %}<a class="button" href="{{ talk.data.url }}" rel="sameAs noopener">Event page</a>{% endif %}
+    {% if talk.data.url %}<a class="button" href="{{ talk.data.url }}" rel="url noopener">Event page</a>{% endif %}
     <a href="/talks.html">All talks</a>
   </p>
 </article>

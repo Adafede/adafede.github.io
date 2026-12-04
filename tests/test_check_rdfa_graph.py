@@ -1,0 +1,54 @@
+"""Tests for scripts/site/check_rdfa_graph.py, on inline markup."""
+
+from __future__ import annotations
+
+from scripts.site.check_rdfa_graph import graph_problems, parse_page
+
+URL = "https://adafede.github.io/talks/x.html"
+
+
+def _problems(body: str) -> list[str]:
+    html = f'<!DOCTYPE html><html lang="en"><head><title>t</title></head><body>{body}</body></html>'
+    return graph_problems(parse_page(html, URL), URL)
+
+
+def test_fragment_entity_with_main_entity_of_page_is_sound() -> None:
+    assert not _problems(
+        f'<span vocab="https://schema.org/" typeof="WebPage" resource="{URL}"></span>'
+        f'<article vocab="https://schema.org/" typeof="Event" resource="{URL}#event">'
+        f'<link property="mainEntityOfPage" href="{URL}" />'
+        '<span property="performer" typeof="Person" resource="https://www.wikidata.org/entity/Q1">'
+        '<span property="name">A</span></span></article>',
+    )
+
+
+def test_one_iri_as_page_and_event_is_reported() -> None:
+    problems = _problems(
+        f'<article vocab="https://schema.org/" typeof="Event" resource="{URL}">'
+        f'<span property="name" typeof="WebPage" resource="{URL}">x</span></article>',
+    )
+    assert any("both WebPage and Event" in p for p in problems)
+
+
+def test_about_on_author_reverses_the_link_and_is_reported() -> None:
+    problems = _problems(
+        f'<article vocab="https://schema.org/" typeof="ScholarlyArticle" resource="{URL}#a">'
+        '<span property="author" typeof="Person" about="https://www.wikidata.org/entity/Q1">'
+        '<span property="name">A</span></span></article>',
+    )
+    assert any("reversed link" in p for p in problems)
+
+
+def test_http_schema_namespace_is_reported() -> None:
+    problems = _problems(
+        '<div vocab="http://schema.org/" typeof="Person"><span property="name">A</span></div>',
+    )
+    assert any("http schema.org IRI" in p for p in problems)
+
+
+def test_main_entity_of_another_page_is_reported() -> None:
+    problems = _problems(
+        f'<div vocab="https://schema.org/" typeof="Event" resource="{URL}#event">'
+        '<link property="mainEntityOfPage" href="https://adafede.github.io/other.html" /></div>',
+    )
+    assert any("not its own page" in p for p in problems)

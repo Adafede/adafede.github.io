@@ -53,9 +53,9 @@ permalink: /articles.html
         <thead><tr><th scope="col">Date</th><th scope="col">Title</th><th scope="col">Venue</th></tr></thead>
         <tbody>
           {% for article in group.items %}
-          <tr typeof="ScholarlyArticle" resource="{{ site.url }}{{ article.url }}"{% if article.data.qid %} about="wd:{{ article.data.qid }}"{% endif %} data-tags="{{ article | tagKey }}">
+          <tr typeof="ScholarlyArticle"{% if article.data.qid %} about="wd:{{ article.data.qid }}"{% else %} resource="{{ site.url }}{{ article.url }}#article"{% endif %} data-tags="{{ article | tagKey }}">
             <td><time property="datePublished" datatype="xsd:date" datetime="{{ article.data.date | readableDate }}">{{ article.data.date | readableDate }}</time></td>
-            <td><a href="{{ article.url }}" property="url"><span property="name">{{ article.data.title }}</span></a></td>
+            <td><a href="{{ article.url }}" property="mainEntityOfPage"><span property="name">{{ article.data.title }}</span></a></td>
             <td property="isPartOf" typeof="Periodical"><span property="name">{{ article.data.venue }}</span></td>
           </tr>
           {% endfor %}
