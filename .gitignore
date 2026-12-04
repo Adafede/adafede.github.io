@@ -50,7 +50,6 @@ src/eleventy/static/talk-map-land.svg
 # Scratch state stays out:
 .kb/
 .agent-work/
-graphify-out/
 *.agent-scratch*
 
 # Source images (global gitignore has *.png/*.svg/*.ico but these are project source assets)

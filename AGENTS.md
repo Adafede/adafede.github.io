@@ -39,7 +39,6 @@ node scripts/site/check-document.mjs _eleventy_site
 node scripts/site/render-pdfs.mjs --dry-run         # list the PDFs that would render
 bun run check:agent-docs                            # AGENTS.md still resolves
 bun run check:agent-endpoints                       # published agent URLs still resolve
-bun run check:graph                                 # how stale the knowledge graph is
 ```
 Only `check-links.mjs`, `check-rdfa.mjs` and `check-document.mjs` take a directory
 (`process.argv.slice(2)`). `render-pdfs.mjs` takes `--dry-run`; the other
@@ -66,9 +65,7 @@ reads `_eleventy_site/`.
 4. `bun run lint` passes. CI runs it too, so a local skip is a CI failure.
 5. If you touched `_includes/entities/` or a `.qmd`, the change flows through
    `bun run sync:content` — never patch `src/content/` directly.
-6. If you touched a `.py` or `.mjs` under `scripts/`, run `bun run graph:update`
-   (~3s, no model access) or the pre-commit graph hook will fail the commit.
-7. Commit messages are Conventional Commits (`feat:`, `fix:`, `chore(scope):`).
+6. Commit messages are Conventional Commits (`feat:`, `fix:`, `chore(scope):`).
 
 ## Repo map
 - `eleventy.config.mjs` (~1200 lines) — all filters, collections,
@@ -130,27 +127,18 @@ reads `_eleventy_site/`.
   by git. An edit there is silently overwritten by the next `bun run sync:content`.
 - `_cache/*.json` — committed cache; delete deliberately, never hand-edit.
 - `cv.tex`, `cv-academic.tex` — Quarto output, also gitignored.
-- `.venv/`, `node_modules/`, `.quarto/`, `_freeze/`, `graphify-out/`.
+- `.venv/`, `node_modules/`, `.quarto/`, `_freeze/`.
 
 ## Navigation
 1. `rg` with tight globs first: get filenames and counts, then drill into a line range.
    Never read a whole large file; never read generated output.
-2. `graphify query "..."` is useful for the **Python** layer only. It has 0 nodes
-   for the Nunjucks templates and the CSS, and 2 for the 222 entity files, so
-   for `src/eleventy/**`, `src/styles/**` and `_includes/**` it will point at the
-   wrong file. It is worth about 41x fewer tokens per query here — run
-   `graphify benchmark` for the current number. Three more verbs worth knowing:
-   `graphify path "A" "B"` (shortest path), `graphify explain "Node"` (what a
-   node connects to), `graphify benchmark` (token saving). All take a plain
-   question; add `--budget N` to `query` when the answer runs long.
-3. The graph keeps itself current: `graphify hook install` puts a post-commit
-   (and post-checkout/post-merge) hook in `.git/hooks/`, which rebuilds the
-   changed files in ~3s with no LLM. That is local and uncommitted. Until it is
-   installed, `bun run graph:update` does the same thing by hand, and
-   `bun run check:graph` reports how far behind the graph is.
-4. Quiet flags, summarize output, report only failures. Target one test, not the
+2. When available, use the global `codebase-memory-mcp` MCP tools (`search_graph`,
+   `trace_path`, `get_architecture`) for symbol, call-chain, and template/code
+   structure queries before grepping raw files. The background daemon keeps the
+   index current automatically.
+3. Quiet flags, summarize output, report only failures. Target one test, not the
    suite, unless at a pass boundary.
-5. Keep every command and path in this file runnable — `bun run check:agent-docs`
+4. Keep every command and path in this file runnable — `bun run check:agent-docs`
    enforces it, and runs in pre-commit and CI.
 
 ## Anti-drift gates
@@ -161,7 +149,6 @@ Every check below runs without arguments, and is wired into pre-commit or CI:
 | `bun run check:agent-docs` | every command and path named in this file resolves |
 | `bun run check:local-paths` | no tracked file contains an absolute home-directory path (`/Users/…`, `C:\Users\…`, `/home/…`) |
 | `bun run check:agent-endpoints` | the URLs published under `.well-known/` and `llm*.txt` still exist; `llm.txt` still matches `llms.txt` |
-| `bun run check:graph` | the knowledge graph matches the working tree |
 | `bun run lint` | ruff, ruff-format, deptry, ty, typos, vale, zizmor, panache |
 
 If one of these fails, fix the file it names — do not weaken the check.
