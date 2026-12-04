@@ -1,11 +1,17 @@
 {
   "defaults": {
-    "standard": "WCAG2AA",
-    "runners": ["axe", "htmlcs"],
-    "ignore": ["color-contrast-enhanced"],
+    "standard": "WCAG2AAA",
+    "runners": [
+      "axe",
+      "htmlcs"
+    ],
+    "ignore": [],
     "timeout": 30000,
     "chromeLaunchConfig": {
-      "args": ["--no-sandbox", "--disable-dev-shm-usage"]
+      "args": [
+        "--no-sandbox",
+        "--disable-dev-shm-usage"
+      ]
     },
     "levelCapWhenNeedsReview": "warning"
   },
@@ -17,6 +23,13 @@
     "http://localhost:8080/teaching.html",
     "http://localhost:8080/varia.html",
     "http://localhost:8080/404.html",
-    "http://localhost:8080/articles/first/2022-05-26_lotus.html"
+    "http://localhost:8080/articles/first/2022-05-26_lotus.html",
+    "http://localhost:8080/talks.html",
+    "http://localhost:8080/talks/2023-02-02_JENA.html",
+    "http://localhost:8080/teaching/2017_practicals.html",
+    "http://localhost:8080/varia/adafede/sapid.html",
+    "http://localhost:8080/posts/2025-08-04_rogue_scholar.html",
+    "http://localhost:8080/privacy.html",
+    "http://localhost:8080/articles/thesis.html"
   ]
 }

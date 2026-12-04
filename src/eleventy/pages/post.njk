@@ -28,7 +28,7 @@ eleventyExcludeFromCollections: true
    of the way across reads as an accident. #}
 <article class="post post--wide" vocab="https://schema.org/" typeof="{{ post.data.rdfaType }}"
   resource="{{ site.url }}{{ page.url }}#post">
-  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
+  <span property="mainEntityOfPage" resource="{{ site.url }}{{ page.url }}"></span>
   <header class="post-header">
     <h1 property="headline name" class="p-name">{{ post.data.title }}</h1>
 
@@ -68,7 +68,6 @@ eleventyExcludeFromCollections: true
 
   {% if post.data.license %}
   <footer class="post-license">
-    <link rel="license" href="{{ post.data.license.url }}">
     <p>Licensed under <a href="{{ post.data.license.url }}" rel="license">{{ post.data.license.name }}</a>.</p>
   </footer>
   {% endif %}

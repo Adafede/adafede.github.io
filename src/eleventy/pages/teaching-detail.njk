@@ -11,7 +11,7 @@ eleventyExcludeFromCollections: true
   {# The event, course or work has its own IRI, a fragment of this page. The
      page is a WebPage (the breadcrumb says so), and one IRI cannot be both the
      thing and the page about it without the types contradicting each other. #}
-  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
+  <span property="mainEntityOfPage" resource="{{ site.url }}{{ page.url }}"></span>
   <nav class="breadcrumb" aria-label="Breadcrumb">
     <ol class="breadcrumb__list" vocab="https://schema.org/" typeof="BreadcrumbList">
       <li property="itemListElement" typeof="ListItem">

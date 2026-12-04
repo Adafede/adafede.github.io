@@ -3,7 +3,7 @@ import shutil
 import pytest
 from PIL import Image
 
-from scripts.site.optimize_artwork import MAX_SIZE, optimize_artwork
+from scripts.site.optimize_artwork import MAX_SIZE, SMALL_SIZE, optimize_artwork
 
 
 def test_downsamples_single_frame_gif_to_webp(tmp_path):
@@ -43,3 +43,23 @@ def test_refuses_to_rasterize_a_vector(tmp_path):
 
     assert not optimize_artwork(source, target)
     assert not target.exists()
+
+
+def test_small_preview_is_made_from_the_webp_preview_at_the_smaller_size(tmp_path):
+    """The `srcset` sibling: a 1x screen gets 256px for the same box."""
+    if not shutil.which("cwebp"):
+        pytest.skip("cwebp is not installed")
+
+    source = tmp_path / "preview.webp"
+    target = tmp_path / "preview-256.webp"
+    # Noise, not a flat colour: a flat image is already so small that the
+    # resized copy is not smaller, and the optimiser rightly declines.
+    Image.effect_noise((512, 256), 64).convert("RGB").save(
+        source,
+        "WEBP",
+        lossless=True,
+    )
+
+    assert optimize_artwork(source, target, SMALL_SIZE)
+    with Image.open(target) as image:
+        assert image.size == (SMALL_SIZE[0], SMALL_SIZE[0] // 2)

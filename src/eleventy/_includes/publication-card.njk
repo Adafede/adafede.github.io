@@ -6,7 +6,10 @@
   {% if article.data.image %}
   {# width/height are the rendered box doubled, so the browser reserves space
      before the image loads; CSS overrides them for display. #}
-  <img class="publication__image" property="image" src="{{ article.data.image | artworkThumb }}"
+  {% set thumb = article.data.image | artworkThumb %}
+  {% set thumbSrcset = thumb | artworkSrcset %}
+  <img class="publication__image" property="image" src="{{ thumb }}"
+    {% if thumbSrcset %}srcset="{{ thumbSrcset }}" sizes="{{ thumb | artworkSizesAttr(8, 11) }}"{% endif %}
     loading="{% if isFirstGroup and loop.first %}eager{% else %}lazy{% endif %}" decoding="async"
     fetchpriority="{% if isFirstGroup and loop.first %}high{% else %}low{% endif %}"
     width="352" height="256"
@@ -39,7 +42,7 @@
      and the text says which record, which is the part a reader can read out or
      copy; "DOI" alone tells them nothing they did not already know. #}
   <p class="publication__links">
-    {% if article.data.doi %}<a rel="sameAs" property="identifier" href="https://doi.org/{{ article.data.doi }}" title="DOI {{ article.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ article.data.doi }}</span></a>{% endif %}
+    {% if article.data.doi %}<span property="identifier" typeof="PropertyValue"><meta property="propertyID" content="DOI" /><meta property="value" content="{{ article.data.doi }}" /></span><a rel="sameAs" href="https://doi.org/{{ article.data.doi }}" title="DOI {{ article.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ article.data.doi }}</span></a>{% endif %}
     {% if article.data.qid %}<a rel="sameAs" href="https://qlever.scholia.wiki/work/{{ article.data.qid }}" title="Scholia {{ article.data.qid }}">{% registryIcon 'scholia' %}<span class="identifier">{{ article.data.qid }}</span></a>{% endif %}
   </p>
   {% if article.data.tags.length %}

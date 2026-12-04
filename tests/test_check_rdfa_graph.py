@@ -52,3 +52,19 @@ def test_main_entity_of_another_page_is_reported() -> None:
         '<link property="mainEntityOfPage" href="https://adafede.github.io/other.html" /></div>',
     )
     assert any("not its own page" in p for p in problems)
+
+
+def test_bare_link_type_under_schema_vocab_is_reported() -> None:
+    problems = _problems(
+        f'<div vocab="https://schema.org/" typeof="Event" resource="{URL}#event">'
+        '<a rel="sameAs noopener" href="https://example.org/">x</a></div>',
+    )
+    assert any("'noopener'" in p for p in problems)
+
+
+def test_link_type_next_to_property_is_ignored_and_sound() -> None:
+    assert not _problems(
+        f'<div vocab="https://schema.org/" typeof="Event" resource="{URL}#event">'
+        '<a property="sameAs" rel="sameAs noopener" href="https://example.org/">x</a>'
+        '<a property="" rel="noopener noreferrer" href="https://example.org/y">y</a></div>',
+    )

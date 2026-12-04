@@ -28,7 +28,9 @@ permalink: /varia.html
          the frame's shape has to be letterboxed into it — which is what made
          the square and tall logos read as images that failed to load. #}
       <div class="entry__media">
+        {% set thumbSrcset = thumb | artworkSrcset %}
         <img class="entry__image" property="image" src="{{ thumb }}"
+          {% if thumbSrcset %}srcset="{{ thumbSrcset }}" sizes="{{ thumb | artworkSizesAttr(8, 20) }}"{% endif %}
           loading="{% if isFirstGroup and loop.first %}eager{% else %}lazy{% endif %}" decoding="async"
           fetchpriority="{% if isFirstGroup and loop.first %}high{% else %}low{% endif %}"
           width="{{ artworkSize.width }}" height="{{ artworkSize.height }}"
