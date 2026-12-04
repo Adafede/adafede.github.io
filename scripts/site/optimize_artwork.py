@@ -14,6 +14,9 @@ from PIL import Image
 # room to spare and stays sharp on a 3x phone. 320px was only 1.8x, which reads
 # as a soft thumbnail on exactly the devices most likely to be looking at it.
 MAX_SIZE = (512, 512)
+# The second, smaller preview offered in `srcset`: what a 1x screen needs for
+# the same box. Without it a desktop downloads 512px to show 176px.
+SMALL_SIZE = (256, 256)
 
 
 def encode_webp(cwebp: str, png: Path, target: Path) -> None:
@@ -37,14 +40,19 @@ def encode_webp(cwebp: str, png: Path, target: Path) -> None:
     )
 
 
-def optimize_artwork(source: Path, target: Path) -> bool:
+def optimize_artwork(
+    source: Path,
+    target: Path,
+    max_size: tuple[int, int] = MAX_SIZE,
+) -> bool:
     """Downsample static raster artwork for a card preview.
 
     Animated GIFs and vectors return False so the caller serves the original file
-    untouched rather than losing animation or vector sharpness.
+    untouched rather than losing animation or vector sharpness. A WebP source is
+    accepted so the small `srcset` variant can be made from the large preview.
     """
     cwebp = shutil.which("cwebp")
-    if not cwebp or source.suffix.lower() not in {".gif", ".png"}:
+    if not cwebp or source.suffix.lower() not in {".gif", ".png", ".webp"}:
         return False
 
     with tempfile.TemporaryDirectory() as directory:
@@ -57,7 +65,7 @@ def optimize_artwork(source: Path, target: Path) -> bool:
                 return False
             image.seek(0)
             frame = image.convert("RGBA")
-        frame.thumbnail(MAX_SIZE, Image.Resampling.LANCZOS)
+        frame.thumbnail(max_size, Image.Resampling.LANCZOS)
         frame.save(png)
         encode_webp(cwebp, png, target)
     if target.stat().st_size >= source.stat().st_size:
@@ -67,7 +75,8 @@ def optimize_artwork(source: Path, target: Path) -> bool:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: optimize_artwork.py SOURCE TARGET.webp")
-    if not optimize_artwork(Path(sys.argv[1]), Path(sys.argv[2])):
+    if len(sys.argv) not in {3, 4}:
+        raise SystemExit("usage: optimize_artwork.py SOURCE TARGET.webp [MAX_SIDE]")
+    side = int(sys.argv[3]) if len(sys.argv) == 4 else MAX_SIZE[0]
+    if not optimize_artwork(Path(sys.argv[1]), Path(sys.argv[2]), (side, side)):
         raise SystemExit(2)

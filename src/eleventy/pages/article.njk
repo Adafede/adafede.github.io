@@ -34,7 +34,7 @@ rdfaType: ScholarlyArticle
   {% if article.data.qid %}about="wd:{{ article.data.qid }}"{% else %}resource="{{ site.url }}{{ page.url }}#article"{% endif %}>
   {# The work is its Wikidata item when it has one, else a fragment of this
      page; never the page IRI itself, which the breadcrumb types as WebPage. #}
-  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
+  <span property="mainEntityOfPage" resource="{{ site.url }}{{ page.url }}"></span>
   <header class="article__header">
     <h1 property="name headline">{{ article.data.title }}</h1>
     <p class="article__meta">

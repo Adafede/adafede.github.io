@@ -11,6 +11,8 @@ processor, and checks the graph itself:
   * no Person is the subject of `author` or `performer` (a reversed link);
   * no `http://schema.org/` IRI (the site uses the https namespace);
   * an entity's `mainEntityOfPage` is the page its fragment IRI belongs to.
+  * no HTML link type (`noopener`, `me`, …) reaches the graph as a property:
+    under a schema.org `vocab`, a bare `rel` token is one (src/lib/rdfaRel.mjs).
 
 Run: uv run python scripts/site/check_rdfa_graph.py
 """
@@ -43,6 +45,39 @@ PAGE_THINGS = frozenset(
 )
 
 
+# HTML link types (https://html.spec.whatwg.org/#linkTypes) that are not
+# schema.org properties: under a schema.org vocab each one would read as one.
+LINK_TYPES = frozenset(
+    {
+        "alternate",
+        "bookmark",
+        "canonical",
+        "dns-prefetch",
+        "external",
+        "help",
+        "icon",
+        "manifest",
+        "me",
+        "modulepreload",
+        "next",
+        "nofollow",
+        "noopener",
+        "noreferrer",
+        "opener",
+        "pingback",
+        "preconnect",
+        "prefetch",
+        "preload",
+        "prev",
+        "privacy-policy",
+        "search",
+        "stylesheet",
+        "tag",
+        "terms-of-service",
+    },
+)
+
+
 def parse_page(html: str, url: str) -> Graph:
     """Return the RDFa graph of one HTML page, resolved against its public URL.
 
@@ -72,6 +107,10 @@ def graph_problems(graph: Graph, url: str) -> list[str]:
         for term in triple:
             if isinstance(term, URIRef) and str(term).startswith("http://schema.org/"):
                 problems.append(f"http schema.org IRI {term}")
+    for predicate in set(graph.predicates()):
+        name = str(predicate).removeprefix(str(SCHEMA))
+        if str(predicate).startswith(str(SCHEMA)) and name in LINK_TYPES:
+            problems.append(f"HTML link type {name!r} parsed as {predicate}")
     for subject, page in graph.subject_objects(SCHEMA.mainEntityOfPage):
         # `…/talks/x.html#event` is the main entity of `…/talks/x.html`, here and
         # on the listing that links to it; any other pairing is a typo.

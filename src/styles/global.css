@@ -676,10 +676,14 @@ figcaption {
   padding: var(--space-m) var(--space-m) var(--space-l);
 }
 
+/* At the small footer font size the line box was 19px, under the 24×24px
+   minimum target of WCAG 2.5.8; the min-size makes the whole row the target. */
 .analytics-badge,
 .site-footer__link {
   display: inline-flex;
   align-items: center;
+  min-block-size: 24px;
+  min-inline-size: 24px;
   gap: 0.35em;
   font-family: var(--sans);
   font-size: var(--step--2);
@@ -1140,6 +1144,14 @@ figcaption {
 
 .publication-table {
   font-size: var(--step--1);
+}
+
+/* One-line titles were 18px tall with the next row's link directly below:
+   under the 24×24px target minimum of WCAG 2.5.8. The padding makes each link
+   24px tall without moving the text. */
+.publication-table td a {
+  display: inline-block;
+  padding-block: 3px;
 }
 
 .publication-table th:first-child,

@@ -73,7 +73,7 @@ reads `_eleventy_site/`.
   markdown-it plugins. The hottest file; read it by line range, never whole.
 - `src/eleventy/**` — Nunjucks templates (`pages/`, `_includes/`) and `_data/*.js`.
 - `src/eleventy/static/` — passthrough assets, including the logo set.
-- `src/lib/*.mjs` — bib, jsonFeed and prefixes (all tested).
+- `src/lib/*.mjs` — bib, jsonFeed, prefixes and rdfaRel (all tested).
 - `src/styles/global.css` (~2500 lines) — the whole design system as CSS custom properties.
 - `src/content/**` — GENERATED, gitignored. Never edit.
 - `scripts/site/check_rdfa_graph.py` — the RDFa graph validator (pyRdfa); reads

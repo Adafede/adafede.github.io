@@ -89,14 +89,21 @@ for (const store of [manifest, thumbnails]) {
   }
 }
 
-function runOptimizeArtwork(sourceExt, stem, buffer, targetPath) {
+function runOptimizeArtwork(sourceExt, stem, buffer, targetPath, maxSide) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "site-artwork-"));
   const source = join(temporaryDirectory, `${stem}${sourceExt}`);
   try {
     writeFileSync(source, buffer);
     const result = spawnSync(
       "uv",
-      ["run", "python", "scripts/site/optimize_artwork.py", source, targetPath],
+      [
+        "run",
+        "python",
+        "scripts/site/optimize_artwork.py",
+        source,
+        targetPath,
+        ...(maxSide ? [String(maxSide)] : []),
+      ],
       { cwd: ROOT, encoding: "utf-8" },
     );
     if (result.error) throw result.error;
@@ -241,18 +248,56 @@ for (const url of urls) {
   }
 }
 
+// A 256px sibling for every raster preview, offered next to it in `srcset`: a
+// 1x screen needs half the 512px preview for the same 11rem box. Made from the
+// preview itself, which is always on disk, so cached entries get one too.
+// Vectors have no preview and need none.
+const SRCSETS = join(OUT, "srcsets.json");
+const srcsets = {};
+const previews = new Set(
+  [...Object.values(thumbnails), ...Object.values(manifest)].filter((path) =>
+    /-thumb(-512-fit)?\.webp$/.test(path),
+  ),
+);
+for (const preview of previews) {
+  const previewFile = preview.replace(/^\/images\/artwork\//, "");
+  const smallFile = previewFile.replace(/\.webp$/, "-256.webp");
+  const small = join(OUT, smallFile);
+  if (!existsSync(small)) {
+    const result = runOptimizeArtwork(
+      ".webp",
+      previewFile.slice(0, 16),
+      readFileSync(join(OUT, previewFile)),
+      small,
+      256,
+    );
+    if (result.status === 2) continue; // already that small: one size is enough
+    if (result.status !== 0) {
+      throw new Error(
+        `Small artwork preview failed for ${previewFile}: ${result.stderr || result.status}`,
+      );
+    }
+  }
+  srcsets[preview] = `/images/artwork/${smallFile}`;
+}
+writeFileSync(SRCSETS, `${JSON.stringify(srcsets, null, 2)}\n`);
+
 // Previews from an earlier naming scheme, matched by no mapping above. They are
 // never referenced and never will be; OUT is a build artifact, so removing them
 // here is enough.
 const referenced = new Set(
-  [...Object.values(manifest), ...Object.values(thumbnails)].map((url) =>
+  [
+    ...Object.values(manifest),
+    ...Object.values(thumbnails),
+    ...Object.values(srcsets),
+  ].map((url) =>
     url.replace(/^\/images\/artwork\//, ""),
   ),
 );
 let removed = 0;
 for (const file of readdirSync(OUT)) {
   if (referenced.has(file)) continue;
-  if (!/^[\da-f]{16}(-thumb(-\d+)?(-\w+)?)?\.(svg|png|gif|webp)$/.test(file))
+  if (!/^[\da-f]{16}(-thumb(-\d+)?(-\w+)?(-256)?)?\.(svg|png|gif|webp)$/.test(file))
     continue;
   unlinkSync(join(OUT, file));
   removed++;

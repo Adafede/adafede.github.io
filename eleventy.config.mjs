@@ -41,6 +41,7 @@ import { truncateAtWord } from "./src/lib/frontmatter.mjs";
 import siteContent, { resetSiteContent } from "./src/eleventy/_data/sitecontent.js";
 import { buildJsonFeed } from "./src/lib/jsonFeed.mjs";
 import { pruneRdfaPrefixes } from "./src/lib/prefixes.mjs";
+import { rdfaSafeRel } from "./src/lib/rdfaRel.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const BIB_PATH = fileURLToPath(new URL("./posts/references.bib", import.meta.url));
@@ -482,6 +483,7 @@ export default function (eleventyConfig) {
   let artworkManifest = {};
   let artworkThumbnails = {};
   let artworkSizes = {};
+  let artworkSrcsets = {};
 
   const inlineMarkdownCache = new Map();
   const renderedCache = new Map();
@@ -514,6 +516,7 @@ export default function (eleventyConfig) {
     artworkManifest = readArtworkManifest("manifest.json");
     artworkThumbnails = readArtworkManifest("thumbnails.json");
     artworkSizes = readArtworkManifest("sizes.json");
+    artworkSrcsets = readArtworkManifest("srcsets.json");
   };
   refreshState();
   eleventyConfig.on("eleventy.before", refreshState);
@@ -593,6 +596,13 @@ export default function (eleventyConfig) {
       if (/\baria-label=/i.test(attrs) || /new tab/i.test(inner)) return match;
       return `<a${attrs}>${inner}${NEW_TAB_NOTICE}</a>`;
     });
+  });
+
+  // After the two transforms above, which add `rel="noopener noreferrer"` and
+  // `target`: see src/lib/rdfaRel.mjs for why link types need a `property`.
+  eleventyConfig.addTransform("rdfaSafeRel", (content, outputPath) => {
+    if (!outputPath || !outputPath.endsWith(".html")) return content;
+    return rdfaSafeRel(content);
   });
 
   eleventyConfig.addTransform("pruneRdfaPrefixes", (content, outputPath) => {
@@ -1234,6 +1244,34 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("artwork", (url) =>
     url ? (artworkManifest[url] ?? url) : "",
   );
+  /**
+   * `srcset` for a card preview: the 256px sibling and the preview itself, each
+   * with its real width. Empty for a vector or a preview with no sibling, and
+   * then the plain `src` is all there is to choose from.
+   */
+  eleventyConfig.addFilter("artworkSrcset", (preview) => {
+    const small = artworkSrcsets[preview];
+    if (!small) return "";
+    const width = (path) =>
+      artworkSizes[String(path).replace(/^\/images\/artwork\//, "")]?.width;
+    const [smallWidth, largeWidth] = [width(small), width(preview)];
+    if (!smallWidth || !largeWidth) return "";
+    return `${small} ${smallWidth}w, ${preview} ${largeWidth}w`;
+  });
+
+  /**
+   * `sizes` for artwork drawn `heightRem` tall at its own ratio, never wider
+   * than `maxRem`: the width the browser will actually lay it out at, so it
+   * picks the smallest candidate that is still sharp on the screen it has.
+   */
+  eleventyConfig.addFilter("artworkSizesAttr", (preview, heightRem, maxRem) => {
+    const size =
+      artworkSizes[String(preview).replace(/^\/images\/artwork\//, "")];
+    if (!size?.width || !size?.height) return `${maxRem}rem`;
+    const rem = Math.min(maxRem, (heightRem * size.width) / size.height);
+    return `${Number(rem.toFixed(2))}rem`;
+  });
+
   eleventyConfig.addFilter("artworkThumb", (url) =>
     url ? (artworkThumbnails[url] ?? artworkManifest[url] ?? url) : "",
   );
