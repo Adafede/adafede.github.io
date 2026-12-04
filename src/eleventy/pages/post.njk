@@ -45,8 +45,9 @@ eleventyExcludeFromCollections: true
     </div>
 
     {% if post.data.tags.length %}
-    <ul class="tag-list" property="keywords" aria-label="Tags">
-      {% for tag in post.data.tags %}<li rel="tag" typeof="DefinedTerm"><span class="tag">{{ tag }}</span></li>{% endfor %}
+    <meta property="keywords" content="{{ post.data.tags | join(', ') }}" />
+    <ul class="tag-list" aria-label="Tags">
+      {% for tag in post.data.tags %}<li><span class="tag">{{ tag }}</span></li>{% endfor %}
     </ul>
     {% endif %}
   </header>

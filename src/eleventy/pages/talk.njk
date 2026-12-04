@@ -16,14 +16,14 @@ eleventyExcludeFromCollections: true
       </li>
       <li><span aria-hidden="true">/</span></li>
       <li property="itemListElement" typeof="ListItem">
-        <span property="item" typeof="WebPage" resource="{{ site.url }}{{ page.url }}"><span property="name">{{ talk.data.title }}</span></span>
+        <span property="item" typeof="WebPage" resource="{{ site.url }}{{ page.url }}"><span property="name"{% if talk.data.titleLang %} lang="{{ talk.data.titleLang }}"{% endif %}>{{ talk.data.title }}</span></span>
         <meta property="position" content="2" />
       </li>
     </ol>
   </nav>
 
   <header class="event-detail__header">
-    <h1 property="name">{{ talk.data.title }}</h1>
+    <h1 property="name"{% if talk.data.titleLang %} lang="{{ talk.data.titleLang }}"{% endif %}>{{ talk.data.title }}</h1>
 
     {# Authors, their ORCID and their Wikidata item, then their affiliations —
        the same order and the same registry links as the article and post pages.
@@ -33,11 +33,11 @@ eleventyExcludeFromCollections: true
 
     <p class="event-detail__meta">
       {% if talk.data.date %}<time property="startDate" datatype="xsd:date" datetime="{{ talk.data.date | readableDate }}">{{ talk.data.date | readableDate }}</time>{% endif %}
-      {% if talk.data.venue %} · <span class="event-detail__venue" property="superEvent" typeof="Event"><span property="name">{{ talk.data.venue }}</span></span>{% endif %}
+      {% if talk.data.venue %} · <span class="event-detail__venue" property="superEvent" typeof="Event"><span property="name"{% if talk.data.venueLang %} lang="{{ talk.data.venueLang }}"{% endif %}>{{ talk.data.venue }}</span></span>{% endif %}
       {% if talk.data.location %} · <span property="location" typeof="Place"><span property="name">{{ talk.data.location }}</span></span>{% endif %}
     </p>
     {% if talk.data.tags.length %}
-    <ul class="tag-list" property="keywords" aria-label="Tags">
+    <ul class="tag-list" property="keywords" content="{{ talk.data.tags | join(', ') }}" aria-label="Tags">
       {% for tag in talk.data.tags %}<li><span class="tag">{{ tag }}</span></li>{% endfor %}
     </ul>
     {% endif %}

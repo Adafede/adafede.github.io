@@ -438,15 +438,17 @@ md.core.ruler.push("eleventy_references", (state) => {
       const resolved = entries.get(key) ?? { key, type: "misc", fields: {} };
       const doiAttr = resolved.fields?.doi
         ? ` resource="https://doi.org/${escapeHtml(resolved.fields.doi)}"`
-        : "";
+        : // No DOI: name the entry by its anchor, the IRI the in-text
+          // citations already point at, instead of an unlinked blank node.
+          ` resource="#ref-${escapeHtml(key)}"`;
       const citoProp = predicates.length
         ? ` property="${escapeHtml(predicates.map((p) => `cito:${p}`).join(" "))}"`
         : "";
       const cito = predicates.length
-        ? `<span class="cito"${citoProp}> [cito:${escapeHtml(predicates.join(","))}]</span>`
+        ? `<span class="cito"> [cito:${escapeHtml(predicates.join(","))}]</span>`
         : "";
       const entry = renderReference(resolved, suffixes.get(key) ?? "");
-      return `<div class="csl-entry" id="ref-${escapeHtml(key)}" role="listitem" typeof="schema:ScholarlyArticle"${doiAttr}>${entry}${cito}</div>`;
+      return `<div class="csl-entry" id="ref-${escapeHtml(key)}" role="listitem"${citoProp} typeof="ScholarlyArticle"${doiAttr}>${entry}${cito}</div>`;
     })
     .join("");
 
@@ -563,6 +565,33 @@ export default function (eleventyConfig) {
       let nextAttrs = mergeRel(attrs, ["noopener", "noreferrer"]);
       if (!/\btarget=/i.test(nextAttrs)) nextAttrs += ' target="_blank"';
       return `<a${nextAttrs}>`;
+    });
+  });
+
+  // Every link that opens a new tab says so to a screen reader. The ↗ arrow
+  // in global.css is the visual cue but is marked decorative (`/ ""`), and it
+  // is suppressed altogether on icon links, so without this they gave no
+  // warning (WCAG 3.2.5, technique G201). Links that carry an aria-label or
+  // already mention the new tab are left alone.
+  const NEW_TAB_LINK_RE = /<a\b([^>]*\btarget="_blank"[^>]*)>([\s\S]*?)<\/a>/g;
+  const NEW_TAB_NOTICE =
+    '<span class="visually-hidden"> (opens in new tab)</span>';
+  // <svg> blocks are skipped: an HTML <span> inside SVG content makes the
+  // parser break out of the <svg> element, and the links in the expertise
+  // chart are aria-hidden and out of the tab order anyway.
+  // One left-to-right scan: an <svg> met first is passed through whole (its
+  // links are never touched), while an <a> met first consumes the icon <svg>
+  // inside it.
+  const SVG_OR_NEW_TAB_LINK_RE = new RegExp(
+    `<svg\\b[\\s\\S]*?<\\/svg>|${NEW_TAB_LINK_RE.source}`,
+    "gi",
+  );
+  eleventyConfig.addTransform("newTabNotice", (content, outputPath) => {
+    if (!outputPath || !outputPath.endsWith(".html")) return content;
+    return content.replace(SVG_OR_NEW_TAB_LINK_RE, (match, attrs, inner) => {
+      if (attrs === undefined) return match; // an <svg> block
+      if (/\baria-label=/i.test(attrs) || /new tab/i.test(inner)) return match;
+      return `<a${attrs}>${inner}${NEW_TAB_NOTICE}</a>`;
     });
   });
 
@@ -1120,7 +1149,7 @@ export default function (eleventyConfig) {
 
   const renderAffiliationSpan = (affId, linkClass = "") => {
     const aff = affiliation(affId);
-    const about = aff.qid ? ` about="wd:${escapeHtml(aff.qid)}"` : "";
+    const about = aff.qid ? ` resource="wd:${escapeHtml(aff.qid)}"` : "";
     const cls = linkClass ? ` class="${linkClass}"` : "";
     const name = `<span${linkClass && !aff.ror && !aff.qid ? cls : ""} property="name">${escapeHtml(aff.name ?? "")}</span>`;
     let inner = name;
@@ -1135,12 +1164,12 @@ export default function (eleventyConfig) {
   };
 
   const authorBadges = (author, leadSpace = " ") => {
-    const about = author.qid ? ` about="wd:${escapeHtml(author.qid)}"` : "";
+    const about = author.qid ? ` resource="wd:${escapeHtml(author.qid)}"` : "";
     const orcid = author.orcid
-      ? `${leadSpace}<a class="author__id" href="https://orcid.org/${escapeHtml(author.orcid)}" rel="sameAs noopener noreferrer" title="ORCID ${escapeHtml(author.orcid)}">${ICON_ORCID}ORCID</a>`
+      ? `${leadSpace}<a class="author__id" href="https://orcid.org/${escapeHtml(author.orcid)}" rel="sameAs noopener noreferrer" title="ORCID ${escapeHtml(author.orcid)}">${ICON_ORCID}<span class="visually-hidden">${escapeHtml(author.name)}, </span>ORCID</a>`
       : "";
     const scholia = author.qid
-      ? `${leadSpace}<a class="author__id" href="https://qlever.scholia.wiki/author/${escapeHtml(author.qid)}" rel="sameAs noopener noreferrer" title="Scholia ${escapeHtml(author.qid)}">${ICON_SCHOLIA}Scholia</a>`
+      ? `${leadSpace}<a class="author__id" href="https://qlever.scholia.wiki/author/${escapeHtml(author.qid)}" rel="sameAs noopener noreferrer" title="Scholia ${escapeHtml(author.qid)}">${ICON_SCHOLIA}<span class="visually-hidden">${escapeHtml(author.name)}, </span>Scholia</a>`
       : "";
     return { about, orcid, scholia };
   };
@@ -1172,7 +1201,7 @@ export default function (eleventyConfig) {
           const affs = author.affiliationIds?.length
             ? ` ${author.affiliationIds.map((id) => renderAffiliationSpan(id, "author__affiliation")).join("; ")}`
             : "";
-          return `<span property="author" rel="author" typeof="Person"${about}><span class="author__name" property="name">${escapeHtml(author.name)}</span>${orcid}${scholia}${affs}</span>`;
+          return `<span property="author" typeof="Person"${about}><span class="author__name" property="name">${escapeHtml(author.name)}</span>${orcid}${scholia}${affs}</span>`;
         })
         .join(", ");
       return `<span class="post-header__authors">${items}</span>`;

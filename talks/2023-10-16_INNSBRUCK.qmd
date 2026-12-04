@@ -1,5 +1,6 @@
 ---
 title: "Lotus: A Living Knowledge Base for Modern Pharmacognosy"
+venue-lang: de
 venue: Neue Forschungsergebnisse Pharmakognosie
 date: 2023-10-16
 location: Innsbruck, Austria

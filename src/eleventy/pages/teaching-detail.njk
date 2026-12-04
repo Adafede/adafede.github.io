@@ -38,7 +38,7 @@ eleventyExcludeFromCollections: true
       {% if course.data.location %} · <span property="location" typeof="Place"><span property="name">{{ course.data.location }}</span></span>{% endif %}
     </p>
     {% if course.data.tags.length %}
-    <ul class="tag-list" property="keywords" aria-label="Tags">
+    <ul class="tag-list" property="keywords" content="{{ course.data.tags | join(', ') }}" aria-label="Tags">
       {% for tag in course.data.tags %}<li><span class="tag">{{ tag }}</span></li>{% endfor %}
     </ul>
     {% endif %}

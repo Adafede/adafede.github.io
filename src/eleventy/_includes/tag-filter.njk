@@ -32,10 +32,10 @@
      outside a form, and dropping the form drops the submit control Pa11y
      otherwise demands — and the script that used to swallow the submit. #}
   <fieldset class="tag-filter__inputs">
-    <legend class="visually-hidden">Filter by topic</legend>
+    <legend class="visually-hidden">Filter by topic; entries must match every selected topic</legend>
     <ul class="tag-filter__list">
       {% for entry in counts %}
-      <li><label class="tag"><input type="checkbox" name="topic" id="tag-{{ loop.index }}" value="{{ entry.tag | lower }}">{{ entry.tag }} <span class="tag-filter__count">{{ entry.count }}</span></label></li>
+      <li><label class="tag"><input type="checkbox" name="topic" id="tag-{{ loop.index }}" value="{{ entry.tag | lower }}">{{ entry.tag }} <span class="tag-filter__count">{{ entry.count }}<span class="visually-hidden"> entries</span></span></label></li>
       {% endfor %}
     </ul>
   </fieldset>

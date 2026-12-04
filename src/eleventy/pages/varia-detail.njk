@@ -31,7 +31,7 @@ eleventyExcludeFromCollections: true
     {% endif %}
     <h1 property="name">{{ item.data.title }}</h1>
     {% if item.data.tags.length %}
-    <ul class="tag-list" property="keywords" aria-label="Tags">
+    <ul class="tag-list" property="keywords" content="{{ item.data.tags | join(', ') }}" aria-label="Tags">
       {% for tag in item.data.tags %}<li><span class="tag">{{ tag }}</span></li>{% endfor %}
     </ul>
     {% endif %}

@@ -1,12 +1,16 @@
-# Allow all standard robots full access
+# Allow all standard robots full access.
+# Content-Signal (contentsignals.org) states the same policy for any agent that
+# reads it: index and answer from the pages, don't train on them.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 
-# Block AI/ML training crawlers
+# Block AI/ML training crawlers.
+# Fetchers that act for a person in real time (ChatGPT-User, Claude-User,
+# Perplexity-User, Meta-ExternalFetcher) are deliberately not listed: they read a
+# page because someone asked about it, which is what llms.txt and
+# /.well-known/ai-catalog.json invite.
 User-agent: GPTBot
-Disallow: /
-
-User-agent: ChatGPT-User
 Disallow: /
 
 User-agent: Google-Extended
@@ -16,9 +20,6 @@ User-agent: anthropic-ai
 Disallow: /
 
 User-agent: ClaudeBot
-Disallow: /
-
-User-agent: Claude-Web
 Disallow: /
 
 User-agent: CCBot
@@ -52,9 +53,6 @@ User-agent: Applebot-Extended
 Disallow: /
 
 User-agent: Meta-ExternalAgent
-Disallow: /
-
-User-agent: Meta-ExternalFetcher
 Disallow: /
 
 User-agent: img2dataset

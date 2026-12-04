@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" vocab="https://schema.org/" prefix="{{ site.prefixes }}">
+<html lang="en" prefix="{{ site.prefixes }}">
   <head>
     <meta charset="UTF-8" />
     {# Paints the right backdrop before the stylesheet is parsed. #}
@@ -62,7 +62,6 @@
     {% if summary %}<meta name="twitter:description" content="{{ summary }}" />{% endif %}
     <meta name="twitter:image" content="{{ site.url }}{{ site.ogImage }}" />
 
-    {% if effectiveRdfaType %}<meta property="schema:type" content="{{ effectiveRdfaType }}" />{% endif %}
     {% if meta and meta.title %}<meta name="citation_title" content="{{ meta.title }}" />{% endif %}
     {% if meta and meta.authors %}{% for author in meta.authors %}<meta name="citation_author" content="{{ author.name }}" />{% endfor %}{% endif %}
     {% if metaDate %}<meta name="citation_publication_date" content="{{ metaDate | readableDate }}" />{% endif %}
@@ -103,9 +102,9 @@
   <body{% if page.url == '/' %} class="is-home"{% endif %}>
     <a class="skip-link" href="#main">Skip to main content</a>
 
-    <header class="site-header" typeof="WPHeader">
-      <nav class="site-header__inner" aria-label="Main" typeof="SiteNavigationElement">
-        <a class="site-header__brand" href="/" rel="home" property="name">{{ site.author }}</a>
+    <header class="site-header">
+      <nav class="site-header__inner" aria-label="Main">
+        <a class="site-header__brand" href="/" rel="home">{{ site.author }}</a>
         <ul class="site-nav">
           {% for item in site.nav %}
           <li>
@@ -125,12 +124,12 @@
            back on every click is worse than no choice. #}
         <ul class="site-nav site-nav--utility">
           <li>
-            <a href="/rss.xml" title="RSS feed" aria-label="RSS feed">
+            <a href="/rss.xml" aria-label="RSS feed">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.4" fill="currentColor" stroke="none"/></svg>
             </a>
           </li>
           <li>
-            <a href="https://github.com/adafede/adafede.github.io" rel="me noopener" title="Source on GitHub" aria-label="Source on GitHub">
+            <a href="https://github.com/adafede/adafede.github.io" rel="me noopener" aria-label="Source on GitHub (opens in new tab)">
               <svg class="icon" viewBox="0 0 78 78" fill="currentColor" aria-hidden="true" focusable="false"><path transform="translate(10 10) rotate(-45 29 29)" d="M5 58c-2.76 0-5-2.24-5-5V5c0-2.76 2.24-5 5-5h33v12.54c-2.07.95-3.5 3.03-3.5 5.46 0 .74.13 1.44.37 2.09L19.59 35.37a5.9 5.9 0 0 0-2.09-.37 6 6 0 1 0 6 6c0-.74-.13-1.44-.37-2.09l14.87-14.87v11.5a6 6 0 1 0 5 0V23.46a6 6 0 0 0 0-10.92V0h10c2.76 0 5 2.24 5 5v48c0 2.76-2.24 5-5 5z"/></svg>
             </a>
           </li>
@@ -139,11 +138,15 @@
       </nav>
     </header>
 
-    <main class="site-main" id="main" tabindex="-1">
+    {# The schema.org vocabulary is scoped to <main>, not <html>. With `vocab` on
+       the root, every `rel` token in <head>, the header and the footer —
+       canonical, icon, manifest, sitemap, home, me, privacy-policy — expands to
+       a schema.org property that does not exist (schema:canonical, …). #}
+    <main class="site-main" id="main" tabindex="-1" vocab="https://schema.org/">
       {{ content | safe }}
     </main>
 
-    <footer class="site-footer" typeof="WPFooter">
+    <footer class="site-footer">
       <a class="analytics-badge" href="https://www.simpleanalytics.com?utm_source=adafede.github.io&utm_content=badge" referrerpolicy="origin" target="_blank" rel="noopener noreferrer">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="13" width="3.2" height="7" rx="1" fill="currentColor"/><rect x="10.4" y="8.5" width="3.2" height="11.5" rx="1" fill="currentColor"/><rect x="16.8" y="4" width="3.2" height="16" rx="1" fill="currentColor"/></svg>
         Simple Analytics

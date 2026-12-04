@@ -255,6 +255,7 @@ a:hover {
    already contain a registry icon — the icon is indicator enough. */
 a[target="_blank"]::after {
   content: "\2197";
+  content: "\2197" / "";
   font-family: inherit;
   font-weight: 400;
   font-size: 0.85em;
@@ -396,6 +397,22 @@ figcaption {
   }
   a:visited {
     color: LinkText;
+  }
+  /* The checked topic pill and the selected tab differ from the rest only by
+     background and border colour, both of which forced colours replace; the
+     inputs themselves are visually hidden. Paint them with the system
+     selection colours so the state survives High Contrast mode. */
+  .tag-filter label.tag:has(input:checked),
+  .tabset:has(.tabset__radio--1:checked) .tabset__tab--1,
+  .tabset:has(.tabset__radio--2:checked) .tabset__tab--2,
+  .tabset:has(.tabset__radio--3:checked) .tabset__tab--3,
+  .tabset:has(.tabset__radio--4:checked) .tabset__tab--4,
+  .tabset:has(.tabset__radio--5:checked) .tabset__tab--5,
+  .tabset:has(.tabset__radio--6:checked) .tabset__tab--6 {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
   }
 }
 
@@ -2442,6 +2459,7 @@ a[role="doc-biblioref"]:hover {
 
 .talk-map__place summary::before {
   content: "▸";
+  content: "▸" / "";
   color: var(--text-muted);
   display: inline-block;
   transition: transform 0.15s ease;

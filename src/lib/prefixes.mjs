@@ -4,7 +4,7 @@
  * From _includes/prefixes.html in the Quarto project: lets posts write
  * `about="wd:Q12345"` instead of repeating the Wikidata namespace.
  *
- * `xsd` is the one addition. schema.org dates are written
+ * `xsd` and `article` are the additions. schema.org dates are written
  * `datatype="xsd:date"`, and neither the Quarto prefix table nor this one
  * declared it, so those literals did not resolve. Kept here rather than in the
  * Quarto source so the two builds stay comparable while the comparison runs.
@@ -18,7 +18,7 @@ export const PREFIXES = {
   p: "http://www.wikidata.org/prop/",
   ps: "http://www.wikidata.org/prop/statement/",
   pq: "http://www.wikidata.org/prop/qualifier/",
-  schema: "http://schema.org/",
+  schema: "https://schema.org/",
   rdfs: "http://www.w3.org/2000/01/rdf-schema#",
   rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
   dcterms: "http://purl.org/dc/terms/",
@@ -35,6 +35,10 @@ export const PREFIXES = {
   ror: "https://ror.org/",
   viaf: "http://viaf.org/viaf/",
   xsd: "http://www.w3.org/2001/XMLSchema#",
+  // Open Graph's article namespace. `og:` is in the RDFa initial context and
+  // needs no declaration; `article:` is not, so without this
+  // `article:published_time` parsed as the IRI <article:published_time>.
+  article: "http://ogp.me/ns/article#",
 };
 
 const RDFA_ATTRS = [

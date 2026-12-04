@@ -71,6 +71,11 @@ _FRONTMATTER_RE = re.compile(
 )
 
 
+def lang_attr(tag: str) -> str:
+    """Return a ` lang="…"` attribute for a non-English string, or nothing."""
+    return f' lang="{escape(tag)}"' if tag else ""
+
+
 def parse_frontmatter(raw: str) -> dict[str, Any]:
     """Parse YAML frontmatter from a Markdown file."""
     match = _FRONTMATTER_RE.match(raw)
@@ -213,6 +218,8 @@ def main() -> int:
                 "title": meta.get("title", source.stem),
                 "date": meta.get("date", ""),
                 "venue": meta.get("venue", ""),
+                "titleLang": meta.get("titleLang", ""),
+                "venueLang": meta.get("venueLang", ""),
                 "url": f"/talks/{source.stem}.html",
                 "lat": hit["latitude"],
                 "lon": hit["longitude"],
@@ -325,10 +332,10 @@ def main() -> int:
     for country, entry in ranked:
         rows = "".join(
             f'<li typeof="Event" resource="https://adafede.github.io{escape(t["url"])}">'
-            f'<a href="{escape(t["url"])}" property="url"><span property="name">{escape(t["title"])}</span></a>'
+            f'<a href="{escape(t["url"])}" property="url"><span property="name"{lang_attr(t["titleLang"])}>{escape(t["title"])}</span></a>'
             f'<span class="talk-map__venue">'
             f'<span property="location" typeof="Place"><span property="name">{escape(city_name(location))}</span></span>'
-            f"{(' · <span property="superEvent" typeof="Event"><span property="name">' + escape(t['venue']) + '</span></span>') if t['venue'] else ''}"
+            f"{(' · <span property="superEvent" typeof="Event"><span property="name"' + lang_attr(t['venueLang']) + '>' + escape(t['venue']) + '</span></span>') if t['venue'] else ''}"
             f"</span></li>"
             for t, location, _, _ in sorted(
                 entry["talks"],
@@ -340,7 +347,8 @@ def main() -> int:
         listing.append(
             f'<details class="talk-map__place"><summary>'
             f'<span class="talk-map__country-name">{escape(country)}</span>'
-            f'<span class="talk-map__count">{len(entry["talks"])}</span>'
+            f'<span class="talk-map__count">{len(entry["talks"])}'
+            f'<span class="visually-hidden"> talks:</span></span>'
             f'<span class="talk-map__cities">{escape(cities)}</span>'
             f"</summary><ul>{rows}</ul></details>",
         )
