@@ -19,11 +19,11 @@ permalink: /posts.html
       <time property="datePublished" datatype="xsd:date" datetime="{{ post.data.pubDate | readableDate }}">{{ post.data.pubDate | readableDate }}</time>
       {% if post.data.doi %} · <a rel="sameAs" property="identifier" href="https://doi.org/{{ post.data.doi }}">{{ post.data.doi }}</a>{% endif %}
       {% if post.data.pdf %} · <a href="{{ post.data.pdf }}" target="_blank" rel="alternate noopener" type="application/pdf" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }} (opens in a new tab)</span></a>{% endif %}
-      {% if post.data.authors.length %} · {% for author in post.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="author" typeof="Person"{% if author.qid %} about="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}{% endif %}
+      {% if post.data.authors.length %} · {% for author in post.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="author" typeof="Person"{% if author.qid %} resource="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}{% endif %}
     </p>
     {% if post.data.description %}<p property="description" class="entry__summary">{{ post.data.description | plainText }}</p>{% endif %}
     {% if post.data.tags.length %}
-    <ul class="tag-list" property="keywords" aria-label="Tags for {{ post.data.title }}">
+    <ul class="tag-list" property="keywords" content="{{ post.data.tags | join(', ') }}" aria-label="Tags for {{ post.data.title }}">
       {% for tag in post.data.tags %}<li><span class="tag">{{ tag }}</span></li>{% endfor %}
     </ul>
     {% endif %}

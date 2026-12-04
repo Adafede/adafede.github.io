@@ -20,7 +20,7 @@ test("pruneRdfaPrefixes keeps only body-used prefixes in canonical order", () =>
   );
 });
 
-test("pruneRdfaPrefixes keeps schema from head meta property while ignoring og and article", () => {
+test("pruneRdfaPrefixes keeps article and schema from head meta property, leaving og to the initial context", () => {
   const html =
     `<html lang="en" prefix="${ALL_PREFIXES}">` +
     '<head><meta property="og:title" content="X"><meta property="article:published_time" content="2026"><meta property="schema:type" content="ScholarlyArticle"></head>' +
@@ -29,7 +29,7 @@ test("pruneRdfaPrefixes keeps schema from head meta property while ignoring og a
   const result = pruneRdfaPrefixes(html);
   assert.equal(
     result.match(/<html\b[^>]*prefix="([^"]*)"/)?.[1],
-    `schema: ${PREFIXES.schema}`,
+    `schema: ${PREFIXES.schema} article: ${PREFIXES.article}`,
   );
 });
 

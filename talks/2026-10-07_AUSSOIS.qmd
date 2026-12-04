@@ -1,6 +1,8 @@
 ---
 title: >-
   De l’Importance du Contexte d'Annotation + mzmine workshop
+title-lang: fr
+venue-lang: fr
 venue: "École thématique #2 Métabolomique et Santé Humaine"
 date: 2026-10-07
 location: Aussois, France

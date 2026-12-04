@@ -26,7 +26,7 @@
      who actually did the work behind a click, and on a paper with fifty authors
      the four that happened to be listed first were an arbitrary subset. #}
   <p class="publication__authors">
-    {% for author in article.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="author" typeof="Person"{% if author.qid %} about="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}
+    {% for author in article.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="author" typeof="Person"{% if author.qid %} resource="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}
   </p>
   {% endif %}
   {# The abstract is clipped to three lines. A `<details>` reveals the rest with

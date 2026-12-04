@@ -552,6 +552,15 @@ def build_event_frontmatter(
         affil_ids = [a for author in authors for a in author.get("affiliationIds", [])]
         if affil_ids:
             out["affiliationIds"] = list(dict.fromkeys(affil_ids))
+    # BCP 47 tags for a title or venue not in English (WCAG 3.1.2), so a
+    # screen reader switches voice instead of reading French with English
+    # phonetics. The page itself stays lang="en".
+    for source_key, target_key in (
+        ("title-lang", "titleLang"),
+        ("venue-lang", "venueLang"),
+    ):
+        if meta.get(source_key):
+            out[target_key] = str(meta[source_key])
     if meta.get("description"):
         out["description"] = str(meta["description"]).strip()
     if meta.get("url"):

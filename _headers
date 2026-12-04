@@ -47,15 +47,17 @@
   Link: </sitemap.xml>; rel="sitemap", </rss.xml>; rel="alternate"; type="application/rss+xml", </posts.json>; rel="alternate"; type="application/feed+json", </llms.txt>; rel="alternate"; type="text/markdown", </llm.txt>; rel="alternate"; type="text/markdown", </humans.txt>; rel="author", </.well-known/api-catalog>; rel="service-desc"; type="application/linkset+json", </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </.well-known/ard.json>; rel="ard"; type="application/ai-catalog+json", </robots.txt>; rel="robots"
 
 # =============================================================================
-# HTML Pages - No cache, fresh content
+# HTML Pages - always revalidate, never stale
 # =============================================================================
+# `no-cache` makes the browser revalidate every request (a cheap 304), so a
+# deploy shows up at once. `no-store` is deliberately absent: it disqualifies the
+# page from the back/forward cache, so Back would re-fetch and repaint instead of
+# restoring instantly — Lighthouse flags it under "bfcache".
 /*.html
-  Cache-Control: no-cache, no-store, must-revalidate
-  Pragma: no-cache
-  Expires: 0
+  Cache-Control: no-cache
 
-/index.html
-  Cache-Control: no-cache, no-store, must-revalidate
+/
+  Cache-Control: no-cache
 
 # =============================================================================
 # Static Assets - Long-term immutable cache

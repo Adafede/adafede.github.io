@@ -6,7 +6,7 @@ permalink: /index.html
 ---
 <article class="home" vocab="https://schema.org/" typeof="ProfilePage" resource="{{ site.url }}/">
 
-  <header class="hero" property="mainEntity" typeof="Person" about="wd:Q97455964" resource="{{ site.url }}/#me">
+  <header class="hero" property="mainEntity" typeof="Person" resource="wd:Q97455964">
     {# srcset: the portrait is preloaded with fetchpriority="high" for visual
        completeness / Speed Index so it should not be a compromise size for
        every display (on mobile, the first .home__bio paragraph is the LCP
@@ -33,11 +33,11 @@ permalink: /index.html
         top-level heading. The portrait's alt is empty: the name is right
         beside it in this heading, so repeating it there is the redundancy
         WAVE flags. #}
-     <h1 class="hero__name p-name"><span property="name">Adriano Rutz</span><span class="hero__role" property="jobTitle">, Swiss pharmaceutical scientist</span></h1>
+     <h1 class="hero__name p-name"><span property="name">Adriano Rutz</span><span class="hero__role">, <span property="jobTitle">Swiss pharmaceutical scientist</span></span></h1>
      <div class="hero__text">
        <p class="hero__lede" property="description">
         Metabolomics, mass spectrometry, open science, and natural products — currently at the
-        <span property="affiliation" typeof="Organization" about="wd:Q11942"><span property="name">Institute for Molecular Systems Biology at ETH Zurich</span></span>.
+        <span property="affiliation" typeof="Organization"><span property="name">Institute for Molecular Systems Biology</span> at <span property="parentOrganization" typeof="CollegeOrUniversity" resource="wd:Q11942"><span property="name">ETH Zurich</span></span></span>.
       </p>
       {# Contact details, not publication profiles. Someone landing here wants to
          reach you; the scholarly identifiers belong with the articles, which is
@@ -47,6 +47,11 @@ permalink: /index.html
         <li><a href="https://www.linkedin.com/in/AdrianoRutz/" rel="me sameAs noopener" target="_blank">{% registryIcon 'linkedin' %}LinkedIn</a></li>
         <li><a href="https://github.com/adafede" rel="me sameAs noopener" target="_blank">{% registryIcon 'github' %}GitHub</a></li>
       </ul>
+      {# The scholarly identifiers stay off the page (see above) but not out of
+         the data: without them the Person here cannot be matched to ORCID or
+         Wikidata, which is what every other page's author badge does. #}
+      <link property="sameAs" href="https://orcid.org/0000-0003-0443-9902" />
+      <link property="sameAs" href="https://www.wikidata.org/entity/Q97455964" />
     </div>
   </header>
 
