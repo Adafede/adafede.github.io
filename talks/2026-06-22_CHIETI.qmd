@@ -16,6 +16,6 @@ description: >
   conference organized by [Italian Chemical
   Society](https://www.societachimica.it/). My first talk in Italian!
 
-  Available
-  [here](https://adafede.github.io/my-presentations/20260622_chieti/20260622_massa_chieti.pdf).
+  [Slides
+  (PDF)](https://adafede.github.io/my-presentations/20260622_chieti/20260622_massa_chieti.pdf).
 ---

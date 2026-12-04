@@ -9,8 +9,10 @@ metadata-files:
   - ../_includes/entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
   - ../_includes/entities/affiliations/ethz_imsb_zamboni.yml
 description: >
-  <http://www.jcb-jena.de/2023/01/seminar-02-february-2023-dr-adriano-rutz/#more-2487>.
+  [Seminar
+  announcement](http://www.jcb-jena.de/2023/01/seminar-02-february-2023-dr-adriano-rutz/#more-2487)
+  at the Jena Centre for Bioinformatics.
 
-  Available
-  [here](https://adafede.github.io/my-presentations/20230202_jena/20230202_jena.pdf).
+  [Slides
+  (PDF)](https://adafede.github.io/my-presentations/20230202_jena/20230202_jena.pdf).
 ---
