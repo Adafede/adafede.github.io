@@ -12,13 +12,18 @@
   <ol class="timeline" vocab="https://schema.org/">
     {% for item in timelineItems %}
       {% if item.data.date | year == year %}
-      <li typeof="Event" resource="{{ site.url }}{{ item.url }}" data-tags="{{ item | tagKey }}">
+      {# A talk is an Event; a course is a Course, whose date and place belong
+         to a CourseInstance. The IRIs match the fragments the detail pages use. #}
+      {% set isCourse = timelineKind == "course" %}
+      <li typeof="{{ 'Course' if isCourse else 'Event' }}" resource="{{ site.url }}{{ item.url }}#{{ timelineKind or 'event' }}" data-tags="{{ item | tagKey }}">
+        {% if isCourse %}<span property="hasCourseInstance" typeof="CourseInstance" resource="{{ site.url }}{{ item.url }}#{{ timelineKind }}-instance">{% endif %}
         <time property="startDate" datatype="xsd:date" datetime="{{ item.data.date | readableDate }}">{{ item.data.date | monthDay }}</time>
+        {% if isCourse %}</span>{% endif %}
         <div>
           {# Always a link: every entry has its own page. The external event
              URL, when present, is offered there rather than here. #}
-          <a class="timeline__title" href="{{ item.url }}" property="url"><span property="name"{% if item.data.titleLang %} lang="{{ item.data.titleLang }}"{% endif %}>{{ item.data.title }}</span></a>
-          {% if item.data.venue or item.data.location %}<p class="timeline__venue" property="location" typeof="Place"><span property="name">{% if item.data.venue %}<span{% if item.data.venueLang %} lang="{{ item.data.venueLang }}"{% endif %}>{{ item.data.venue }}</span>{% endif %}{% if item.data.venue and item.data.location %} · {% endif %}{{ item.data.location }}</span></p>{% endif %}
+          <a class="timeline__title" href="{{ item.url }}" property="mainEntityOfPage"><span property="name"{% if item.data.titleLang %} lang="{{ item.data.titleLang }}"{% endif %}>{{ item.data.title }}</span></a>
+          {% if item.data.venue or item.data.location %}<p class="timeline__venue"{% if isCourse %} property="hasCourseInstance" typeof="CourseInstance" resource="{{ site.url }}{{ item.url }}#{{ timelineKind }}-instance"{% endif %}>{% if item.data.venue %}<span property="{{ 'organizer' if isCourse else 'superEvent' }}" typeof="{{ 'Organization' if isCourse else 'Event' }}"><span property="name"{% if item.data.venueLang %} lang="{{ item.data.venueLang }}"{% endif %}>{{ item.data.venue }}</span></span>{% endif %}{% if item.data.venue and item.data.location %} · {% endif %}{% if item.data.location %}<span property="location" typeof="Place"><span property="name address">{{ item.data.location }}</span></span>{% endif %}</p>{% endif %}
           {% if item.data.authors.length %}<p class="timeline__authors">{% for author in item.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="performer" typeof="Person"{% if author.qid %} resource="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}</p>{% endif %}
           {# The description is Markdown in the source, so it is rendered rather
              than printed; it is also what makes a talk worth clicking into. #}

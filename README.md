@@ -110,9 +110,9 @@ runs the Quarto pipeline end to end, which is the build Eleventy is replacing.
 That workflow is kept working rather than deleted so the two builds can be
 compared side by side.
 
-`.github/workflows/site.yml` is the other GitHub workflow: it builds, runs all
-four validators, runs both test suites and pa11y, and uploads the result as an
-artifact without deploying it.
+`.github/workflows/site.yml` is the other GitHub workflow: it builds, runs the
+validators (including `check:rdfa-graph`, which parses the RDFa into triples),
+both test suites and pa11y, without deploying anything.
 
 ## CiTO annotations
 

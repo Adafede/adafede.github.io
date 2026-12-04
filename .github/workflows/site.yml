@@ -86,6 +86,9 @@ jobs:
 
       - run: bun run check:rdfa
 
+      # Parses the RDFa into triples; check:rdfa only checks the prefixes.
+      - run: bun run check:rdfa-graph
+
       # Last, because it needs a built site: the endpoints under .well-known/
       # and the llm*.txt files are published for other people's agents, and a
       # rename upstream silently breaks them.

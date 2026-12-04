@@ -914,6 +914,19 @@ export default function (eleventyConfig) {
       `|${(item.data?.tags ?? []).map((t) => String(t).toLowerCase()).join("|")}|`,
   );
 
+  /**
+   * A CV title is "Role, Organization[, Town]": cv.qmd writes them that way.
+   * Split at the first comma so the structured data can name the role and the
+   * organization separately; a title with no comma is all role.
+   */
+  const splitCvTitle = (title) => {
+    const text = String(title ?? "");
+    const comma = text.indexOf(", ");
+    return comma === -1
+      ? { role: text, organization: "" }
+      : { role: text.slice(0, comma), organization: text.slice(comma + 2) };
+  };
+
   /** The CV's four sections, newest first, for the section loop. */
   eleventyConfig.addFilter("cvSections", (data) =>
     [data.experience, data.education, data.awards, data.sports]
@@ -922,9 +935,9 @@ export default function (eleventyConfig) {
         ...section,
         id: section.label.toLowerCase().replace(/[^a-z]+/g, "-"),
         // Newest first: Quarto ordered by filename, which reads oldest-first.
-        entries: [...section.entries].sort(
-          (a, b) => (b.startYear ?? 0) - (a.startYear ?? 0),
-        ),
+        entries: [...section.entries]
+          .sort((a, b) => (b.startYear ?? 0) - (a.startYear ?? 0))
+          .map((entry) => ({ ...entry, ...splitCvTitle(entry.title) })),
       })),
   );
 

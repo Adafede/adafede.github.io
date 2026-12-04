@@ -27,7 +27,8 @@ eleventyExcludeFromCollections: true
    measure. A post is a page of its own here, and a page that stops two thirds
    of the way across reads as an accident. #}
 <article class="post post--wide" vocab="https://schema.org/" typeof="{{ post.data.rdfaType }}"
-  resource="{{ site.url }}{{ page.url }}">
+  resource="{{ site.url }}{{ page.url }}#post">
+  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
   <header class="post-header">
     <h1 property="headline name" class="p-name">{{ post.data.title }}</h1>
 
@@ -39,7 +40,7 @@ eleventyExcludeFromCollections: true
 
       {# Icon and value, like the article footer: "DOI" on its own tells a
          reader nothing they did not already know from the icon. #}
-      {% if post.data.doi %}<span><a rel="sameAs" href="https://doi.org/{{ post.data.doi }}" property="identifier" typeof="PropertyValue" title="DOI {{ post.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ post.data.doi }}</span></a></span>{% endif %}
+      {% if post.data.doi %}<span><span property="identifier" typeof="PropertyValue"><meta property="propertyID" content="DOI" /><meta property="value" content="{{ post.data.doi }}" /></span><a rel="sameAs" href="https://doi.org/{{ post.data.doi }}" title="DOI {{ post.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ post.data.doi }}</span></a></span>{% endif %}
 
       {% if post.data.pdf %}<span><a href="{{ post.data.pdf }}" rel="alternate noopener" type="application/pdf" target="_blank" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }} (opens in a new tab)</span></a></span>{% endif %}
     </div>

@@ -27,7 +27,9 @@ dependencies = [
 dev = [
   "deptry>=0.25.1",
   "prek>=0.5.10",
+  "pyrdfa3>=3.6.5",
   "pytest>=9.2.0",
+  "rdflib>=7.6.0",
 ]
 
 [tool.basedpyright]
@@ -49,6 +51,9 @@ ipython = [
 pillow = [
   "PIL",
 ]
+pyrdfa3 = [
+  "pyRdfa",
+]
 pyyaml = [
   "yaml",
 ]
@@ -62,6 +67,9 @@ ruamel-yaml = [
 
 [tool.deptry.per_rule_ignores]
 DEP002 = ["quarto", "circlify", "cmcrameri"]
+# check_rdfa_graph.py is a validator (bun run check:rdfa-graph), never part of
+# the content build, so its parser belongs in the dev group.
+DEP004 = ["pyRdfa", "rdflib"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"

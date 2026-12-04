@@ -1,9 +1,8 @@
 {# One article in a listing. #}
 {% set href = '/articles/' + article.id + '.html' %}
 <article class="publication{% if article.data.image %} publication--with-image{% endif %}" vocab="https://schema.org/" typeof="ScholarlyArticle"
-  resource="{{ site.url }}{{ href }}"
   data-tags="{{ article | tagKey }}"
-  {% if article.data.qid %}about="wd:{{ article.data.qid }}"{% endif %}>
+  {% if article.data.qid %}about="wd:{{ article.data.qid }}"{% else %}resource="{{ site.url }}{{ href }}#article"{% endif %}>
   {% if article.data.image %}
   {# width/height are the rendered box doubled, so the browser reserves space
      before the image loads; CSS overrides them for display. #}
@@ -15,7 +14,7 @@
   {% endif %}
   <div class="publication__text">
   <h3 class="publication__title" property="name">
-    <a href="{{ href }}" property="url" rel="item">{{ article.data.title }}</a>
+    <a href="{{ href }}" property="mainEntityOfPage">{{ article.data.title }}</a>
   </h3>
   <p class="publication__meta">
     {% if article.data.venue %}<span class="publication__venue" property="isPartOf" typeof="Periodical"><span property="name">{{ article.data.venue }}</span></span><span aria-hidden="true"> · </span>{% endif %}

@@ -7,7 +7,11 @@ pagination:
 permalink: "/teaching/{{ course.id }}.html"
 eleventyExcludeFromCollections: true
 ---
-<article class="event-detail" vocab="https://schema.org/" typeof="Course" resource="{{ site.url }}{{ page.url }}">
+<article class="event-detail" vocab="https://schema.org/" typeof="Course" resource="{{ site.url }}{{ page.url }}#course">
+  {# The event, course or work has its own IRI, a fragment of this page. The
+     page is a WebPage (the breadcrumb says so), and one IRI cannot be both the
+     thing and the page about it without the types contradicting each other. #}
+  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
   <nav class="breadcrumb" aria-label="Breadcrumb">
     <ol class="breadcrumb__list" vocab="https://schema.org/" typeof="BreadcrumbList">
       <li property="itemListElement" typeof="ListItem">
@@ -33,9 +37,14 @@ eleventyExcludeFromCollections: true
     {% authorList lecturers, "author" %}
 
     <p class="event-detail__meta">
-      {% if course.data.date %}<time property="dateCreated" datatype="xsd:date" datetime="{{ course.data.date | readableDate }}">{{ course.data.date | readableDate }}</time>{% endif %}
-      {% if course.data.venue %} · <span class="event-detail__venue" property="provider" typeof="Organization"><span property="name">{{ course.data.venue }}</span></span>{% endif %}
-      {% if course.data.location %} · <span property="location" typeof="Place"><span property="name">{{ course.data.location }}</span></span>{% endif %}
+      {# When and where belong to a CourseInstance: schema.org's Course has no
+         location or startDate of its own, a given run of the course does. #}
+      <span property="hasCourseInstance" typeof="CourseInstance" resource="{{ site.url }}{{ page.url }}#course-instance">
+      {% if course.data.date %}<time property="startDate" datatype="xsd:date" datetime="{{ course.data.date | readableDate }}">{{ course.data.date | readableDate }}</time>{% endif %}
+      {% if course.data.venue %} · <span class="event-detail__venue" property="organizer" typeof="Organization"><span property="name">{{ course.data.venue }}</span></span>{% endif %}
+      {% if course.data.location %} · <span property="location" typeof="Place"><span property="name address">{{ course.data.location }}</span></span>{% endif %}
+      </span>
+      {% if course.data.venue %}<span property="provider" typeof="Organization"><meta property="name" content="{{ course.data.venue }}" /></span>{% endif %}
     </p>
     {% if course.data.tags.length %}
     <ul class="tag-list" property="keywords" content="{{ course.data.tags | join(', ') }}" aria-label="Tags">
@@ -51,7 +60,7 @@ eleventyExcludeFromCollections: true
   {% endif %}
 
   <p class="event-detail__links">
-    {% if course.data.url %}<a class="button" href="{{ course.data.url }}" rel="sameAs noopener">Course page</a>{% endif %}
+    {% if course.data.url %}<a class="button" href="{{ course.data.url }}" rel="url noopener">Course page</a>{% endif %}
     <a href="/teaching.html">All teaching</a>
   </p>
 </article>

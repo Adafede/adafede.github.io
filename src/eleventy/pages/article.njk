@@ -31,13 +31,12 @@ rdfaType: ScholarlyArticle
 </nav>
 
 <article class="article" vocab="https://schema.org/" typeof="ScholarlyArticle"
-  resource="{{ site.url }}{{ page.url }}"
-  {% if article.data.qid %}about="wd:{{ article.data.qid }}"{% endif %}>
-  {# With a QID, `about` wins over `resource` and the work is the Wikidata
-     item; without this link nothing in the graph ties it to this page. #}
-  {% if article.data.qid %}<link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />{% endif %}
+  {% if article.data.qid %}about="wd:{{ article.data.qid }}"{% else %}resource="{{ site.url }}{{ page.url }}#article"{% endif %}>
+  {# The work is its Wikidata item when it has one, else a fragment of this
+     page; never the page IRI itself, which the breadcrumb types as WebPage. #}
+  <link property="mainEntityOfPage" href="{{ site.url }}{{ page.url }}" />
   <header class="article__header">
-    <h1 property="name">{{ article.data.title }}</h1>
+    <h1 property="name headline">{{ article.data.title }}</h1>
     <p class="article__meta">
       {% if article.data.venue %}<span class="article__venue" typeof="Periodical" property="isPartOf"><span property="name">{{ article.data.venue }}</span></span><span aria-hidden="true"> · </span>{% endif %}
       <time property="datePublished" datatype="xsd:date" datetime="{{ article.data.date | readableDate }}">{{ article.data.date | readableDate }}</time>
@@ -72,7 +71,7 @@ rdfaType: ScholarlyArticle
       {# Icon and value, no registry name: the icon says which registry it is,
          the text says which record, and spelling out "DOI" on a link that
          already carries the DOI icon just repeats it. #}
-      {% if article.data.doi %}<a rel="sameAs" property="identifier" href="https://doi.org/{{ article.data.doi }}" title="DOI {{ article.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ article.data.doi }}</span></a>{% endif %}
+      {% if article.data.doi %}<span property="identifier" typeof="PropertyValue"><meta property="propertyID" content="DOI" /><meta property="value" content="{{ article.data.doi }}" /></span><a rel="sameAs" href="https://doi.org/{{ article.data.doi }}" title="DOI {{ article.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ article.data.doi }}</span></a>{% endif %}
       {% if article.data.qid %}<a rel="sameAs" href="https://qlever.scholia.wiki/work/{{ article.data.qid }}" title="Scholia {{ article.data.qid }}">{% registryIcon 'scholia' %}<span class="identifier">{{ article.data.qid }}</span></a>{% endif %}
       {% if article.data.venue %}<span>{{ article.data.venue }}</span>{% endif %}
     </p>
