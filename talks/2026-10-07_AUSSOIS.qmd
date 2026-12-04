@@ -19,6 +19,6 @@ description: >
   Society](https://www.rfmf.fr/) and the [Société française de Biologie
   Clinique](https://www.sfbc-asso.fr/).
 
-  Available
-  [here](https://github.com/flomehl/ET02_metabolomique_et_sante_humaine/tree/main/J3_mercredi_annotation).
+  [Workshop material on
+  GitHub](https://github.com/flomehl/ET02_metabolomique_et_sante_humaine/tree/main/J3_mercredi_annotation).
 ---

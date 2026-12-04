@@ -11,6 +11,5 @@ metadata-files:
 description: >
   Given at the “Knowledge Graphs for Plant and Microbiome Multiomics” Symposium.
 
-  Available
-  [here](https://adafede.github.io/my-presentations/20251014_wageningen/index.html).
+  [Slides](https://adafede.github.io/my-presentations/20251014_wageningen/index.html).
 ---

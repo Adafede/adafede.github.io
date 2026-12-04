@@ -13,6 +13,6 @@ description: >
   Given at the Swiss Academy of Sciences (SCNAT) symposium "Open Research Data –
   are we on track?".
 
-  Available
-  [here](https://adafede.github.io/my-presentations/20240531_bern/20240531_bern.pdf).
+  [Slides
+  (PDF)](https://adafede.github.io/my-presentations/20240531_bern/20240531_bern.pdf).
 ---

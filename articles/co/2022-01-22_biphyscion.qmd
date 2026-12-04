@@ -3,7 +3,7 @@ title: "Targeted isolation of photoactive pigments from mushrooms yielded a
   highly potent new photosensitizer: 7,7′-biphyscion"
 type: article
 venue: Scientific Reports
-date: 2021-01-22
+date: 2022-01-22
 doi: 10.1038/s41598-022-04975-9
 qid: Q110656312
 url: <https://doi.org/10.1038/s41598-022-04975-9>
