@@ -15,7 +15,11 @@
  *     shift the browser cannot reserve space for)
  *   - no double-escaped text, which is what a description looks like when it
  *     has been through two escaping passes
- *   - no empty links, and no external link missing rel="noopener"
+ *   - no empty links, and no link that opens a new tab or window: a link
+ *     opens where the reader chooses (WCAG 3.2.5 AAA, technique G200)
+ *   - no two links on a page with the same accessible name and different
+ *     destinations: a link's text alone must say where it goes (WCAG 2.4.9
+ *     AAA). axe and HTML_CodeSniffer do not test this one.
  *
  * Run: node scripts/site/check-document.mjs _eleventy_site
  */
@@ -163,17 +167,31 @@ export function checkDocument(html) {
 
   let prevHref = null;
   let prevEnd = -1;
+  const destinationsByName = new Map();
   for (const link of doc.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const tag = `<a${link[1]}>`;
     const href = getAttr(tag, "href");
+
+    // Links out of the accessibility tree (the expertise chart's circles) have
+    // no name to compare.
+    const hidden =
+      getAttr(tag, "aria-hidden") === "true" || getAttr(tag, "tabindex") === "-1";
+    const name = (
+      getAttr(tag, "aria-label") || htmlText(link[2])
+    )
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    if (!hidden && name && href) {
+      if (!destinationsByName.has(name)) destinationsByName.set(name, new Set());
+      destinationsByName.get(name).add(href);
+    }
     if (href === null) problems.push("anchor without href");
     else if (href === "") problems.push("empty href");
 
-    if (
-      (getAttr(tag, "target") ?? "").toLowerCase() === "_blank" &&
-      !/\bnoopener\b/i.test(getAttr(tag, "rel") ?? "")
-    ) {
-      problems.push('target="_blank" without rel="noopener"');
+    const target = (getAttr(tag, "target") ?? "").toLowerCase();
+    if (target && target !== "_self") {
+      problems.push(`link opens a new browsing context (target="${target}")`);
     }
 
     if (
@@ -192,6 +210,14 @@ export function checkDocument(html) {
       problems.push(`empty link text for href="${href ?? ""}"`);
     } else if (/^(?:visit|click here|read more|more|link)$/i.test(label)) {
       problems.push(`generic link text: "${label}"`);
+    }
+  }
+
+  for (const [name, hrefs] of destinationsByName) {
+    if (hrefs.size > 1) {
+      problems.push(
+        `links named "${name}" lead to ${hrefs.size} different places (2.4.9)`,
+      );
     }
   }
 

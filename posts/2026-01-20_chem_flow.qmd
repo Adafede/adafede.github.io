@@ -112,13 +112,13 @@ These
 are now available on multiple Wikipedias:
 
 - <a href="https://www.wikidata.org/wiki/Q328" about="wd:Q328">English</a>:
-  [Module:P703](https://en.wikipedia.org/wiki/Module:P703)
+  [Module:P703<span class="visually-hidden"> on the English Wikipedia</span>](https://en.wikipedia.org/wiki/Module:P703)
 - <a href="https://www.wikidata.org/wiki/Q8447" about="wd:Q8447">French</a>:
-  [Module:P703](https://fr.wikipedia.org/wiki/Module:P703)
+  [Module:P703<span class="visually-hidden"> on the French Wikipedia</span>](https://fr.wikipedia.org/wiki/Module:P703)
 - <a href="https://www.wikidata.org/wiki/Q48183" about="wd:Q48183">German</a>:
-  [Modul:P703](https://de.wikipedia.org/wiki/Modul:P703)
+  [Modul:P703<span class="visually-hidden"> on the German Wikipedia</span>](https://de.wikipedia.org/wiki/Modul:P703)
 - <a href="https://www.wikidata.org/wiki/Q11920" about="wd:Q11920">Italian</a>:
-  [Modulo:P703](https://it.wikipedia.org/wiki/Modulo:P703)
+  [Modulo:P703<span class="visually-hidden"> on the Italian Wikipedia</span>](https://it.wikipedia.org/wiki/Modulo:P703)
 
 If you speak another language, feel free to copy them and increase their use.
 

@@ -101,3 +101,12 @@ def test_main_returns_nonzero_when_no_geocoded_talks(
 
     assert build_talkmap.main() != 0
     assert not out.exists()
+
+
+def test_link_context_names_kind_and_date_so_same_day_entries_differ() -> None:
+    """A talk and a poster with one title on one day get different link names."""
+    talk = {"tags": ["Talk", "LOTUS"], "date": "2022-04-22"}
+    poster = {"tags": ["Poster"], "date": "2022-04-22"}
+    assert build_talkmap.link_context(talk) == ", talk, 2022-04-22"
+    assert build_talkmap.link_context(poster) == ", poster, 2022-04-22"
+    assert build_talkmap.link_context({}) == ""

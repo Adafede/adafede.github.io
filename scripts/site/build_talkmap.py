@@ -77,6 +77,23 @@ def lang_attr(tag: str) -> str:
     return f' lang="{escape(tag)}"' if tag else ""
 
 
+EVENT_KINDS = ("Talk", "Poster", "Workshop")
+
+
+def link_context(talk: dict[str, Any]) -> str:
+    """Return hidden link text that makes a talk's link name unique.
+
+    ``", poster, 2022-04-22"``: the same title recurs at different events, and
+    twice at one, so a link named by its title alone would not say where it
+    goes (WCAG 2.4.9, AAA). Mirrors the ``eventLinkContext`` filter.
+    """
+    parts = [c.lower() for c in talk.get("tags", []) if c in EVENT_KINDS]
+    date = str(talk.get("date", ""))[:10]
+    if date:
+        parts.append(date)
+    return "".join(f", {part}" for part in parts)
+
+
 def parse_frontmatter(raw: str) -> dict[str, Any]:
     """Parse YAML frontmatter from a Markdown file."""
     data, _ = split_frontmatter(raw)
@@ -227,6 +244,7 @@ def main() -> int:
             {
                 "title": meta.get("title", source.stem),
                 "date": meta.get("date", ""),
+                "tags": meta.get("tags") or [],
                 "venue": meta.get("venue", ""),
                 "titleLang": meta.get("titleLang", ""),
                 "venueLang": meta.get("venueLang", ""),
@@ -348,7 +366,8 @@ def main() -> int:
     for country, entry in ranked:
         rows = "".join(
             f'<li typeof="Event" resource="https://adafede.github.io{escape(t["url"])}#event">'
-            f'<a href="{escape(t["url"])}" property="url"><span property="name"{lang_attr(t["titleLang"])}>{escape(t["title"])}</span></a>'
+            f'<a href="{escape(t["url"])}" property="url"><span property="name"{lang_attr(t["titleLang"])}>{escape(t["title"])}</span>'
+            f'<span class="visually-hidden">{escape(link_context(t))}</span></a>'
             f'<span class="talk-map__venue">'
             f'<span property="location" typeof="Place"><span property="name">{escape(city_name(location))}</span></span>'
             f"{(' · <span property="superEvent" typeof="Event"><span property="name"' + lang_attr(t['venueLang']) + '>' + escape(t['venue']) + '</span></span>') if t['venue'] else ''}"

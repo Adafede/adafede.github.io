@@ -79,6 +79,41 @@ test("check-document flags missing meta description and double-escaped entities"
   assert.match(result.stdout, /meta description/i);
 });
 
+test("check-document flags links that open a new tab, with or without noopener", () => {
+  const page = (link) =>
+    '<!DOCTYPE html><html lang="en"><head><title>T</title>' +
+    `<meta name="description" content="d"></head><body><main><h1>T</h1>${link}</main></body></html>`;
+  for (const target of ["_blank", "other"]) {
+    const issues = checkDocument(
+      page(`<a href="https://x.org/" target="${target}" rel="noopener">x</a>`),
+    );
+    assert.ok(issues.some((i) => /new browsing context/.test(i)), target);
+  }
+  assert.ok(
+    !checkDocument(page('<a href="https://x.org/" rel="external">x</a>')).some(
+      (i) => /browsing context/.test(i),
+    ),
+  );
+});
+
+test("check-document flags one link name leading to two places, and not one leading to one", () => {
+  const page = (links) =>
+    '<!DOCTYPE html><html lang="en"><head><title>T</title>' +
+    `<meta name="description" content="d"></head><body><main><h1>T</h1>${links}</main></body></html>`;
+  const ambiguous = checkDocument(
+    page('<a href="/a.pdf">Slides (PDF)</a> <a href="/b.pdf">Slides (PDF)</a>'),
+  );
+  assert.ok(ambiguous.some((i) => /lead to 2 different places/.test(i)));
+  const named = checkDocument(
+    page(
+      '<a href="/a.pdf" aria-label="Slides (PDF) — Talk A">Slides (PDF)</a> ' +
+        '<a href="/b.pdf" aria-label="Slides (PDF) — Talk B">Slides (PDF)</a> ' +
+        '<a href="/c">Home</a> <a href="/c">Home</a>',
+    ),
+  );
+  assert.ok(!named.some((i) => /different places/.test(i)));
+});
+
 test("check-agent-endpoints fails when advertised endpoints are absent from built output", (t) => {
   const dir = tempDir(t, "empty-endpoints-site-");
   writeFileSync(join(dir, "index.html"), "<html></html>");

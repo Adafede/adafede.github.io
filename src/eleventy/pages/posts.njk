@@ -18,7 +18,7 @@ permalink: /posts.html
     <p class="entry__meta">
       <time property="datePublished" datatype="xsd:date" datetime="{{ post.data.pubDate | readableDate }}">{{ post.data.pubDate | readableDate }}</time>
       {% if post.data.doi %} · <span property="identifier" typeof="PropertyValue"><meta property="propertyID" content="DOI" /><meta property="value" content="{{ post.data.doi }}" /></span><a rel="sameAs" href="https://doi.org/{{ post.data.doi }}">{{ post.data.doi }}</a>{% endif %}
-      {% if post.data.pdf %} · <a href="{{ post.data.pdf }}" target="_blank" rel="alternate noopener" type="application/pdf" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }} (opens in new tab)</span></a>{% endif %}
+      {% if post.data.pdf %} · <a href="{{ post.data.pdf }}" rel="alternate" type="application/pdf" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }}</span></a>{% endif %}
       {% if post.data.authors.length %} · {% for author in post.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="author" typeof="Person"{% if author.qid %} resource="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}{% endif %}
     </p>
     {% if post.data.description %}<p property="description" class="entry__summary">{{ post.data.description | plainText }}</p>{% endif %}

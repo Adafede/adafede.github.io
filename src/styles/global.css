@@ -248,11 +248,11 @@ a:hover {
 /* External links get a visual indicator — an arrow-out icon — so readers know
    they are leaving the site. The indicator is added by CSS, not by markup, so
    it degrades gracefully and needs no script. The build-time transform in
-   eleventy.config.mjs already adds target="_blank" + rel="noopener noreferrer";
-   this is purely the visual cue.
+   eleventy.config.mjs marks them rel="external"; they open in the same tab,
+   like every link, so this is a cue about the destination, not a warning.
    Skipped in the header and nav (icon links, source link) and on links that
    already contain a registry icon — the icon is indicator enough. */
-a[target="_blank"]::after {
+a[rel~="external"]::after {
   content: "\2197";
   content: "\2197" / "";
   font-family: inherit;
@@ -272,17 +272,17 @@ a[target="_blank"]::after {
    containers, which shifts inline icons. And vertical-align/font-size from the
    base rule can still shift inline content even with empty content, so they are
    reset to baseline/inherit here. */
-.site-header a[target="_blank"]::after,
-.site-nav a[target="_blank"]::after,
-a.analytics-badge[target="_blank"]::after,
-a[target="_blank"]:has(.registry-icon, .icon)::after {
+.site-header a[rel~="external"]::after,
+.site-nav a[rel~="external"]::after,
+a.analytics-badge[rel~="external"]::after,
+a[rel~="external"]:has(.registry-icon, .icon)::after {
   content: none;
   margin-inline-start: 0;
   vertical-align: baseline;
   font-size: inherit;
 }
-a[target="_blank"] .registry-icon,
-a[target="_blank"] .icon {
+a[rel~="external"] .registry-icon,
+a[rel~="external"] .icon {
   display: inline-block;
 }
 
@@ -316,8 +316,13 @@ pre {
   padding: 0.1em 0.35em;
 }
 
+/* Long lines wrap rather than scroll: a scrolling block is a region a keyboard
+   cannot reach (axe scrollable-region-focusable), and WCAG 1.4.8 (AAA) asks
+   that text never needs horizontal scrolling. `anywhere` breaks a long URL or
+   hash that has no spaces to wrap at. */
 pre {
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   padding: var(--space-s);
   background: var(--code-bg);
   border: 1px solid var(--border);

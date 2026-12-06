@@ -49,14 +49,14 @@ test("installPanelTabset handles nested fenced blocks without premature closure"
   assert.match(rendered, /Bonjour\./);
 });
 
-test("markPdfLinks adds rel, target, and (PDF) label only when absent", () => {
+test("markPdfLinks adds the (PDF) label only when absent, and never a new tab", () => {
   assert.equal(
     markPdfLinks('<a href="/cv.pdf">Curriculum</a>'),
-    '<a href="/cv.pdf" rel="noopener noreferrer" target="_blank">Curriculum<span class="link-format"> (PDF)</span></a>',
+    '<a href="/cv.pdf">Curriculum<span class="link-format"> (PDF)</span></a>',
   );
   assert.equal(
     markPdfLinks('<a href="/cv.pdf">Download PDF</a>'),
-    '<a href="/cv.pdf" rel="noopener noreferrer" target="_blank">Download PDF</a>',
+    '<a href="/cv.pdf">Download PDF</a>',
   );
 });
 

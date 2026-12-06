@@ -176,6 +176,9 @@ for (const url of urls) {
   } else {
     try {
       const response = await fetch(url, {
+        // Wikimedia (and others) throttle the generic Node user agent with
+        // 503s; their policy asks clients to name themselves.
+        headers: { "User-Agent": "adafede.github.io-build (+https://adafede.github.io)" },
         signal: AbortSignal.timeout(30_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

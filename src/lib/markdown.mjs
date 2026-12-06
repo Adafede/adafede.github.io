@@ -236,14 +236,12 @@ export function describeTarget(href, siteHost = SITE_HOST) {
   }
 }
 
-/** Annotate PDF anchor links with `rel="noopener noreferrer"`, `target="_blank"`, and a `(PDF)` suffix. */
+/** Mark PDF links with a `(PDF)` suffix, so the format is known before following it; they open in place, like every link. */
 export function markPdfLinks(html) {
   return String(html ?? "").replace(
     PDF_LINK_RE,
     (_match, before, href, after, text) => {
-      const rawAttrs = `${before}href="${href}"${after}`;
-      let attrs = mergeRel(rawAttrs, ["noopener", "noreferrer"]);
-      if (!/\btarget=/i.test(attrs)) attrs += ' target="_blank"';
+      const attrs = `${before}href="${href}"${after}`;
 
       const saysPdf = /\bpdf\b/i.test(
         extractHtmlText(text, { separateTags: true }),

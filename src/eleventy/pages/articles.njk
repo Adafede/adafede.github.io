@@ -20,13 +20,13 @@ permalink: /articles.html
   <h2 id="profiles-heading" class="visually-hidden">Publication profiles</h2>
   <ul class="profiles__list">
     {% if profiles.qid %}
-    <li><strong>{% registryIcon 'scholia' %}Scholia</strong> <a href="https://qlever.scholia.wiki/author/{{ profiles.qid }}" rel="me sameAs noopener">{{ profiles.qid }}</a></li>
+    <li><strong>{% registryIcon 'scholia' %}Scholia</strong> <a href="https://qlever.scholia.wiki/author/{{ profiles.qid }}" rel="me sameAs">{{ profiles.qid }}</a></li>
     {% endif %}
     {% if profiles.orcid %}
-    <li><strong>{% registryIcon 'orcid' %}ORCID</strong> <a href="https://orcid.org/{{ profiles.orcid }}" rel="me sameAs noopener">{{ profiles.orcid }}</a></li>
+    <li><strong>{% registryIcon 'orcid' %}ORCID</strong> <a href="https://orcid.org/{{ profiles.orcid }}" rel="me sameAs">{{ profiles.orcid }}</a></li>
     {% endif %}
     {% if profiles.scholar %}
-    <li><strong>{% registryIcon 'scholar' %}Google Scholar</strong> <a href="{{ site.scholarUrl }}" rel="me sameAs noopener">{{ profiles.scholar }}</a></li>
+    <li><strong>{% registryIcon 'scholar' %}Google Scholar</strong> <a href="{{ site.scholarUrl }}" rel="me sameAs">{{ profiles.scholar }}</a></li>
     {% endif %}
   </ul>
 </section>
@@ -47,7 +47,10 @@ permalink: /articles.html
     {# Single- and shared-first-author papers get the full card, with cover art.
        The co-author list is long enough that a table reads better. #}
     {% if group.table %}
-    <div class="table-scroll">
+    {# On a narrow screen the table scrolls sideways. A data table is exempt
+       from reflow, but the scrolling box must be reachable by keyboard and
+       named, so it is a focusable, labelled region. #}
+    <div class="table-scroll" tabindex="0" role="region" aria-label="{{ group.label }}, table">
       <table class="publication-table" vocab="https://schema.org/">
         <caption class="visually-hidden">{{ group.label }}</caption>
         <thead><tr><th scope="col">Date</th><th scope="col">Title</th><th scope="col">Venue</th></tr></thead>
