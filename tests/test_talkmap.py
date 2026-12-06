@@ -139,3 +139,11 @@ def test_the_popup_escapes_markup_bearing_metadata():
 def test_a_missing_title_gets_a_placeholder_not_the_word_None():
     assert "No title" in create_popup_html({})
     assert "None" not in create_popup_html({})
+
+
+def test_corrupt_geocache_raises_value_error(tmp_path: Path):
+    cache_path = tmp_path / "geocache.json"
+    _ = cache_path.write_text("{not valid json", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Corrupt geocache JSON"):
+        GeoCache(cache_path)

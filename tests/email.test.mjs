@@ -54,12 +54,12 @@ test("email helpers handle edge cases cleanly", () => {
   assert.equal(obfuscateMailto(""), "");
   assert.equal(obfuscateMailto("   "), "");
   assert.equal(obfuscateMailto(null), "");
-  assert.equal(obfuscateMailto(`  ${ADDRESS}  `), obfuscateMailto(ADDRESS));
+  assert.equal(decodeEntities(obfuscateMailto(`  ${ADDRESS}  `)), `mailto:${ADDRESS}`);
 
   assert.equal(obfuscateEmailHtml(""), "");
   assert.equal(obfuscateEmailHtml("   "), "");
   assert.equal(obfuscateEmailHtml(undefined), "");
-  assert.equal(obfuscateEmailHtml(`  ${ADDRESS}  `), obfuscateEmailHtml(ADDRESS));
+  assert.equal(revealObfuscatedHtml(obfuscateEmailHtml(`  ${ADDRESS}  `)), ADDRESS);
 
   const noAt = obfuscateEmailHtml("plain.example");
   assert.equal(noAt, encodeHtmlEntities("plain.example"));

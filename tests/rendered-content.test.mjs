@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { join } from "node:path";
 
-import { obfuscateMailto } from "../src/lib/email.mjs";
+import { decodeEntities } from "../scripts/site/html.mjs";
 import { ROOT, siteSkip } from "./build-state.mjs";
 
 const site = join(ROOT, "_eleventy_site");
@@ -166,7 +166,7 @@ test(
   { skip: siteSkip() },
   () => {
     const address = "rutz@imsb.biol.ethz.ch";
-    const encodedMailto = obfuscateMailto(address);
+    const expectedUri = `mailto:${address}`;
     const indexHtml = readFileSync(join(site, "index.html"), "utf-8");
     const privacyHtml = readFileSync(join(site, "privacy.html"), "utf-8");
     const cvHtml = readFileSync(join(site, "cv.html"), "utf-8");
@@ -187,16 +187,24 @@ test(
       );
     }
 
-    assert.ok(
-      indexHtml.includes(`href="${encodedMailto}"`),
-      "index.html: expected entity-encoded mailto href",
+    for (const [name, html] of [
+      ["index.html", indexHtml],
+      ["privacy.html", privacyHtml],
+    ]) {
+      const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) =>
+        decodeEntities(m[1]),
+      );
+      assert.ok(
+        hrefs.includes(expectedUri),
+        `${name}: expected decoded mailto href for ${address}`,
+      );
+    }
+
+    const cvHrefs = [...cvHtml.matchAll(/href="([^"]*)"/g)].map((m) =>
+      decodeEntities(m[1]),
     );
     assert.ok(
-      privacyHtml.includes(`href="${encodedMailto}"`),
-      "privacy.html: expected entity-encoded mailto href",
-    );
-    assert.ok(
-      !cvHtml.includes(`href="${encodedMailto}"`),
+      !cvHrefs.includes(expectedUri),
       "cv.html: email must remain unlinked",
     );
 

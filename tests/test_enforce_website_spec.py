@@ -58,10 +58,15 @@ def test_adds_og_open_graph_tags(tmp_path: Path):
     enforce_website_spec([html_file], site_url="https://adafede.github.io")
 
     soup = BeautifulSoup(html_file.read_text(encoding="utf-8"), "html.parser")
-    for prop in ["og:title", "og:description", "og:url", "og:type", "og:image"]:
-        assert soup.find("meta", attrs={"property": prop}) is not None, (
-            f"missing {prop}"
-        )
+    og = {
+        tag["property"]: tag["content"]
+        for tag in soup.find_all("meta", attrs={"property": True})
+    }
+    assert og["og:title"] == "Test Page"
+    assert og["og:description"].startswith("Personal website of Adriano Rutz")
+    assert og["og:url"] == "https://adafede.github.io/page.html"
+    assert og["og:type"] == "website"
+    assert og["og:image"] == "https://adafede.github.io/images/favicon/favicon.ico"
 
 
 def test_adds_twitter_card_tags(tmp_path: Path):
@@ -70,13 +75,15 @@ def test_adds_twitter_card_tags(tmp_path: Path):
     enforce_website_spec([html_file], site_url="https://adafede.github.io")
 
     soup = BeautifulSoup(html_file.read_text(encoding="utf-8"), "html.parser")
-    for name in [
-        "twitter:card",
-        "twitter:title",
-        "twitter:description",
-        "twitter:image",
-    ]:
-        assert soup.find("meta", attrs={"name": name}) is not None, f"missing {name}"
+    tw = {
+        tag["name"]: tag["content"]
+        for tag in soup.find_all("meta", attrs={"name": True})
+        if str(tag["name"]).startswith("twitter:")
+    }
+    assert tw["twitter:card"] == "summary_large_image"
+    assert tw["twitter:title"] == "Test Page"
+    assert tw["twitter:description"].startswith("Personal website of Adriano Rutz")
+    assert tw["twitter:image"] == "https://adafede.github.io/images/favicon/favicon.ico"
 
 
 def test_adds_rss_and_jsonfeed_alternate_links(tmp_path: Path):
@@ -87,15 +94,19 @@ def test_adds_rss_and_jsonfeed_alternate_links(tmp_path: Path):
     soup = BeautifulSoup(html_file.read_text(encoding="utf-8"), "html.parser")
     rss_link = soup.find("link", rel="alternate", attrs={"type": "application/rss+xml"})
     assert rss_link is not None
+    assert rss_link["href"] == "https://adafede.github.io/rss.xml"
     jf_link = soup.find(
         "link",
         rel="alternate",
         attrs={"type": "application/feed+json"},
     )
     assert jf_link is not None
+    assert jf_link["href"] == "https://adafede.github.io/posts.json"
 
 
 def test_adds_jsonld_script(tmp_path: Path):
+    import json
+
     html_file = _write_html(tmp_path)
 
     enforce_website_spec([html_file], site_url="https://adafede.github.io")
@@ -103,9 +114,13 @@ def test_adds_jsonld_script(tmp_path: Path):
     soup = BeautifulSoup(html_file.read_text(encoding="utf-8"), "html.parser")
     script = soup.find("script", attrs={"id": "website-spec-jsonld"})
     assert script is not None
-    script_type = script.get("type")
-    assert script_type is not None
-    assert "application/ld+json" in script_type
+    assert script.get("type") == "application/ld+json"
+    data = json.loads(script.string or "")
+    assert data["@context"] == "https://schema.org"
+    assert data["@type"] == "WebPage"
+    assert data["name"] == "Test Page"
+    assert data["url"] == "https://adafede.github.io/page.html"
+    assert data["isPartOf"] == {"@type": "WebSite", "url": "https://adafede.github.io/"}
 
 
 def test_is_idempotent(tmp_path: Path):
@@ -183,44 +198,46 @@ def test_the_indexed_upserts_match_the_whole_document_scan():
 
 
 def test_a_link_reachable_under_two_rel_tokens_is_reused():
-    """The scan and the index must both find a tag carrying multiple rel tokens.
-
-    `<link rel="preload dns-prefetch">` is a preconnect and a dns-prefetch, so
-    upserting either token reuses it rather than adding a second copy of the
-    same href.
-    """
+    """Both the scan and index find a multi-rel tag without duplicating it."""
     from scripts.utilities.enforce_website_spec import _link_index, _upsert_link
 
-    soup = BeautifulSoup(
+    snippet = (
         "<html><head>"
         '<link rel="preconnect dns-prefetch" href="https://www.wikidata.org">'
-        "</head><body></body></html>",
-        "html.parser",
+        "</head><body></body></html>"
     )
-    links = _link_index(soup)
-
-    assert (
-        _upsert_link(
-            soup,
-            rel="dns-prefetch",
-            href="https://www.wikidata.org",
-            index=links,
+    for use_index in (True, False):
+        soup = BeautifulSoup(snippet, "html.parser")
+        links = _link_index(soup) if use_index else None
+        assert (
+            _upsert_link(
+                soup,
+                rel="dns-prefetch",
+                href="https://www.wikidata.org",
+                index=links,
+            )
+            is False
         )
-        is False
-    )
-    assert (
-        _upsert_link(
-            soup,
-            rel="preconnect",
-            href="https://www.wikidata.org",
-            index=links,
+        assert (
+            _upsert_link(
+                soup,
+                rel="preconnect",
+                href="https://www.wikidata.org",
+                index=links,
+            )
+            is False
         )
-        is False
-    )
-
-    wikidata = soup.find_all("link", href="https://www.wikidata.org")
-    assert len(wikidata) == 1
-    assert set(wikidata[0]["rel"]) == {"dns-prefetch", "preconnect"}
+        assert (
+            _upsert_link(
+                soup,
+                rel="preload",
+                href="https://www.wikidata.org",
+                index=links,
+            )
+            is True
+        )
+        wikidata = soup.find_all("link", href="https://www.wikidata.org")
+        assert len(wikidata) == 2
 
 
 def test_does_not_add_simpleanalytics_preconnect(tmp_path: Path):

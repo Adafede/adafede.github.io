@@ -86,6 +86,24 @@ def test_existing_doi_not_overwritten(
     assert "10.59350/existing-123" in fm
 
 
+def test_existing_doi_preserved_when_date_is_updated(
+    tmp_path: Path,
+    metadata_service: MetadataService,
+):
+    qmd = tmp_path / "2025-04-01_test.qmd"
+    _ = qmd.write_text(
+        "---\ntitle: Has DOI\ndate: 2000-01-01\ndoi: 10.59350/existing-123\n---\n\nBody.\n",
+        encoding="utf-8",
+    )
+
+    changed = metadata_service.update_post_metadata(qmd, generate_doi=True)
+
+    assert changed is True
+    fm = _frontmatter_text(qmd.read_text(encoding="utf-8"))
+    assert "date: 2025-04-01" in fm
+    assert "doi: 10.59350/existing-123" in fm
+
+
 def test_date_mismatch_corrected(
     tmp_path: Path,
     metadata_service: MetadataService,
@@ -139,9 +157,7 @@ def test_unmodified_post_not_rewritten(
 
     # Date matches filename, DOI already exists → no changes needed
     assert changed is False
-    fm = _frontmatter_text(qmd.read_text(encoding="utf-8"))
-    assert "date: 2025-01-01" in fm
-    assert "doi: 10.59350/existing" in fm
+    assert qmd.read_text(encoding="utf-8") == original
 
 
 def test_apostrophes_and_quotes_in_values_are_preserved(
@@ -154,6 +170,8 @@ def test_apostrophes_and_quotes_in_values_are_preserved(
     with `"`, which turned `It's a "quoted" study` into `It"s a "quoted"
     study` — silently, and into a tracked source file.
     """
+    import yaml
+
     original = (
         "---\n"
         'title: "It\'s a \\"quoted\\" study"\n'
@@ -163,11 +181,11 @@ def test_apostrophes_and_quotes_in_values_are_preserved(
     post = tmp_path / "2024-01-02_apostrophe.qmd"
     post.write_text(original, encoding="utf-8")
 
-    metadata_service.update_post_metadata(post, generate_doi=False)
+    changed = metadata_service.update_post_metadata(post, generate_doi=False)
 
+    assert changed is True
     result = post.read_text(encoding="utf-8")
-    assert 'It\'s a "quoted" study' in result
-    assert "Müller's method" in result
-    assert "l'œuvre" in result
-    assert "d'après" in result
+    parsed = yaml.safe_load(_frontmatter_text(result))
+    assert parsed["title"] == 'It\'s a "quoted" study'
+    assert parsed["abstract"] == "M. Müller's method — l'œuvre, d'après Mme. Dubois"
     assert 'It"s' not in result
