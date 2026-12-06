@@ -311,3 +311,41 @@ def test_clean_removes_generated_files_and_writes_none(tmp_path, monkeypatch):
 
     assert migrate.migrate(clean=True) == 0
     assert not [p for p in content.rglob("*") if p.is_file()]
+
+
+def test_convert_body_preserves_code_language_and_non_quarto_fences():
+    from scripts.site.migrate_posts import convert_body
+
+    source = (
+        "Intro\n\n"
+        "```{sh}\n#| label: demo\n#| eval: false\necho hi\n```\n\n"
+        "```python\n#| literal comment inside python\nx = 1\n```\n"
+    )
+    rendered = convert_body(source, extra_depth=3)
+    assert "```sh\necho hi\n```" in rendered
+    assert "#| label: demo" not in rendered
+    assert "```python\n#| literal comment inside python\nx = 1\n```" in rendered
+
+
+def test_migrate_articles_drops_string_null_identifiers(tmp_path, monkeypatch):
+    import json
+
+    import scripts.site.migrate_posts as migrate
+
+    monkeypatch.setattr(migrate, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(migrate, "ARTICLES_DIR", tmp_path / "articles")
+    for rel in (
+        "articles/first",
+        "articles/shared",
+        "articles/co",
+        "src/content/articles",
+    ):
+        (tmp_path / rel).mkdir(parents=True)
+
+    written = migrate.migrate_articles(
+        clean=False,
+        affils_all={"x": {"name": "Inst X", "ror": "null", "qid": "~"}},
+    )
+    assert written == 1
+    registry = json.loads((tmp_path / "src/content/affiliations.json").read_text())
+    assert registry == [{"id": "x", "name": "Inst X", "ror": None, "qid": None}]

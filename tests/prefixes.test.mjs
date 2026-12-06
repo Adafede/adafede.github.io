@@ -51,10 +51,12 @@ test("pruneRdfaPrefixes ignores scripts, styles, comments, links, and absolute I
   const html =
     `<html lang="en" prefix="${ALL_PREFIXES}">` +
     "<head>" +
-    '<style>.x{content:"cito:cites"}</style>' +
-    '<script>const x = \'property="bibo:Article"\';</script>' +
+    '<meta property="unused" content="ignore">' +
+    '<style>.x{content:"<a property=\'cito:cites\'>"}</style>' +
     "</head>" +
     "<body>" +
+    '<script>const tpl = \'<span property="bibo:Article">x</span>\';</script>' +
+    '<style>/* <span typeof="schema:Thing"> */</style>' +
     '<!-- <span about="foaf:Person" property="dcterms:title">commented</span> -->' +
     '<link rel="license" resource="cc:Attribution" href="https://creativecommons.org/licenses/by/4.0/" />' +
     '<a rel="https://schema.org/sameAs" href="mailto:ada@example.org">Mail</a>' +

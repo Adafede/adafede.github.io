@@ -104,3 +104,52 @@ def test_css_default_ink_is_ink_dark():
     fill = re.search(r"fill:\s*(#[0-9a-fA-F]{3,8})", match.group(1))
     assert fill is not None
     assert mcolors.to_hex(fill.group(1)) == mcolors.to_hex(INK_DARK)
+
+
+def test_wcag21_luminance_and_contrast_match_independent_oracle():
+    """Exact WCAG 2.1 specification checks killing gamma, threshold, and weight mutants."""
+    # Below/at/above sRGB 0.04045 threshold
+    assert relative_luminance((0.039, 0.0, 0.0)) == pytest.approx(
+        0.2126 * (0.039 / 12.92),
+        rel=1e-9,
+    )
+    assert relative_luminance((0.04045, 0.0, 0.0)) == pytest.approx(
+        0.2126 * (0.04045 / 12.92),
+        rel=1e-9,
+    )
+    assert relative_luminance((0.045, 0.0, 0.0)) == pytest.approx(
+        0.2126 * ((0.045 + 0.055) / 1.055) ** 2.4,
+        rel=1e-9,
+    )
+    # Primary channel weights (0.2126, 0.7152, 0.0722) at sRGB 0.5 -> linear 0.21404114048223255
+    assert relative_luminance((0.5, 0.0, 0.0)) == pytest.approx(0.0455051465, abs=1e-8)
+    assert relative_luminance((0.0, 0.5, 0.0)) == pytest.approx(0.1530822237, abs=1e-8)
+    assert relative_luminance((0.0, 0.0, 0.5)) == pytest.approx(0.0154537703, abs=1e-8)
+
+    mid = mcolors.to_rgba("#938839")
+    assert relative_luminance(mid) == pytest.approx(0.2410677062, abs=1e-8)
+    assert contrast_ratio(mid, (1.0, 1.0, 1.0)) == pytest.approx(3.607408, abs=1e-5)
+    assert contrast_ratio(mid, (0.0, 0.0, 0.0)) == pytest.approx(5.821354, abs=1e-5)
+    assert INK_DARK == "#000000"
+
+
+def test_expertise_helpers_and_render_output():
+    from scripts.site.build_expertise import font_size, qid_of, render, wrap
+
+    assert qid_of("http://www.wikidata.org/entity/Q12149006") == "Q12149006"
+    lines = wrap("Natural Products Chemistry", radius=40.0)
+    assert len(lines) >= 2
+    assert font_size(lines, radius=40.0) >= 8
+
+    svg = render(
+        {
+            "topics": [
+                ("Q12149006", "metabolomics & <assays>", 120),
+                ("Q2013", "Wikidata", 60),
+            ],
+        },
+    )
+    assert '<svg class="expertise__pack"' in svg
+    assert "Metabolomics &amp; &lt;assays&gt;" in svg
+    assert "Q12149006" in svg
+    assert 'aria-hidden="true"' in svg

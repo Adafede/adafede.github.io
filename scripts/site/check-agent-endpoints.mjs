@@ -11,14 +11,14 @@
  *      node scripts/site/check-agent-endpoints.mjs --if-built # skip if unbuilt
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
 const ifBuilt = args.includes("--if-built");
 const dirArg = args.find((a) => !a.startsWith("--"));
-const SITE = join(ROOT, dirArg ?? "_eleventy_site");
+const SITE = resolve(ROOT, dirArg ?? "_eleventy_site");
 const ORIGIN = "https://adafede.github.io";
 const HOST = `${ORIGIN}/`;
 

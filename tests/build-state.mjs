@@ -16,7 +16,19 @@ const CONTENT_SOURCES = [
   "cv",
   "cv.qmd",
   "_includes/entities",
+  "_cache",
+  "_quarto.yml",
+  "data/world-land.json",
+  "scripts/site/_frontmatter.py",
   "scripts/site/migrate_posts.py",
+  "scripts/site/optimize_images.py",
+  "scripts/site/build_talkmap.py",
+  "scripts/site/build_expertise.py",
+  "scripts/site/fetch-artwork.mjs",
+  "scripts/site/artwork-size.mjs",
+  "scripts/site/optimize_artwork.py",
+  "scripts/site/minify-css.mjs",
+  "scripts/site/stage-public.mjs",
 ];
 
 const SITE_SOURCES = [
@@ -25,6 +37,17 @@ const SITE_SOURCES = [
   "src/lib",
   "src/styles",
   "eleventy.config.mjs",
+  "scripts/site/inline-css.mjs",
+  "posts/references.bib",
+  "images",
+  ".well-known",
+  "llm.txt",
+  "llms.txt",
+  "llms-full.txt",
+  "humans.txt",
+  "robots.txt",
+  "_headers",
+  "site.webmanifest",
 ];
 
 function newestMtime(path) {

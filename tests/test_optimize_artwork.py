@@ -1,14 +1,12 @@
 import shutil
 
-import pytest
 from PIL import Image
 
-from scripts.site.optimize_artwork import MAX_SIZE, SMALL_SIZE, optimize_artwork
+from scripts.site.optimize_artwork import optimize_artwork
 
 
 def test_downsamples_single_frame_gif_to_webp(tmp_path):
-    if not shutil.which("cwebp"):
-        pytest.skip("cwebp is not installed")
+    assert shutil.which("cwebp") is not None, "cwebp executable is required"
 
     source = tmp_path / "artwork.gif"
     target = tmp_path / "artwork.webp"
@@ -17,7 +15,7 @@ def test_downsamples_single_frame_gif_to_webp(tmp_path):
     assert optimize_artwork(source, target)
     with Image.open(target) as image:
         assert image.format == "WEBP"
-        assert image.size == (MAX_SIZE[0], MAX_SIZE[0] // 2)
+        assert image.size == (512, 256)
 
 
 def test_keeps_animated_gif_unchanged(tmp_path, monkeypatch):
@@ -32,8 +30,9 @@ def test_keeps_animated_gif_unchanged(tmp_path, monkeypatch):
     assert not target.exists()
 
 
-def test_refuses_to_rasterize_a_vector(tmp_path):
+def test_refuses_to_rasterize_a_vector(tmp_path, monkeypatch):
     """The whole point: an SVG goes out as an SVG, at any size."""
+    monkeypatch.setattr(shutil, "which", lambda _: "cwebp")
     source = tmp_path / "logo.svg"
     target = tmp_path / "logo.webp"
     source.write_text(
@@ -47,8 +46,7 @@ def test_refuses_to_rasterize_a_vector(tmp_path):
 
 def test_small_preview_is_made_from_the_webp_preview_at_the_smaller_size(tmp_path):
     """The `srcset` sibling: a 1x screen gets 256px for the same box."""
-    if not shutil.which("cwebp"):
-        pytest.skip("cwebp is not installed")
+    assert shutil.which("cwebp") is not None, "cwebp executable is required"
 
     source = tmp_path / "preview.webp"
     target = tmp_path / "preview-256.webp"
@@ -60,6 +58,6 @@ def test_small_preview_is_made_from_the_webp_preview_at_the_smaller_size(tmp_pat
         lossless=True,
     )
 
-    assert optimize_artwork(source, target, SMALL_SIZE)
+    assert optimize_artwork(source, target, (256, 256))
     with Image.open(target) as image:
-        assert image.size == (SMALL_SIZE[0], SMALL_SIZE[0] // 2)
+        assert image.size == (256, 128)

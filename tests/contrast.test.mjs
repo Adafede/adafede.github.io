@@ -17,6 +17,10 @@ test("luminance and contrast match independent WCAG 2.1 oracle values", () => {
   const expectedTen = (10 / 255) / 12.92;
   assert.ok(Math.abs(luminance("#0a0a0a") - expectedTen) < 1e-12);
 
+  // First 8-bit integer step above 0.04045 switches to the gamma branch (11/255 > 0.04045)
+  const expectedEleven = ((11 / 255 + 0.055) / 1.055) ** 2.4;
+  assert.ok(Math.abs(luminance("#0b0b0b") - expectedEleven) < 1e-12);
+
   // sRGB gamma branch (118/255 > 0.04045)
   const expectedGray = ((118 / 255 + 0.055) / 1.055) ** 2.4;
   assert.ok(Math.abs(luminance("#767676") - expectedGray) < 1e-12);

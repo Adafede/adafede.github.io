@@ -72,13 +72,13 @@ def test_parse_citation_ids_merge_properties(
     tmp_path: Path,
     cito: CitoService,
 ):
-    """The same cite_id appearing in two brackets merges its property sets."""
+    """The same cite_id in one or separate brackets merges its property sets."""
     qmd = _write(
         tmp_path / "post.qmd",
-        "Text [@cites:smith2020; supports:smith2020] end.\n",
+        "Text [@cites:smith2020; supports:smith2020] and [@agrees_with:smith2020] end.\n",
     )
     result = cito.parse_citations_from_qmd(qmd)
-    assert result == {"smith2020": {"cites", "supports"}}
+    assert result == {"smith2020": {"cites", "supports", "agrees_with"}}
 
 
 def test_parse_citation_strips_whitespace(
@@ -176,17 +176,20 @@ def test_inject_skips_entries_without_cito_properties(
 
 def test_inject_is_idempotent(tmp_path: Path, cito: CitoService):
     """Re-running inject on already-annotated HTML does not add another span."""
-    html_file = _write(
-        tmp_path / "out.html",
+    initial = (
         '<html><body><div id="refs">'
-        + '<div id="ref-x" class="csl-entry">X.'
-        + '<span class="cito"> [cito:cites]</span></div>'
-        + "</div></body></html>",
+        '<div id="ref-x" class="csl-entry">X.'
+        '<span class="cito"> [cito:cites]</span></div>'
+        "</div></body></html>"
     )
+    html_file = _write(tmp_path / "out.html", initial)
 
     changed = cito.inject_into_html(html_file, {"x": ["cites"]})
 
-    assert changed is False  # nothing new added
+    assert changed is False
+    final = html_file.read_text(encoding="utf-8")
+    assert final == initial
+    assert final.count("[cito:cites]") == 1
 
 
 def test_inject_no_refs_container_returns_false(tmp_path: Path, cito: CitoService):

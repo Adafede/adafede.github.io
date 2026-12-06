@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import test from "node:test";
 
 import { contentSkip } from "./build-state.mjs";
@@ -11,16 +10,15 @@ async function rssFeed() {
 }
 
 test(
-  "rss feed is capped to the most recent items from every listing, not the first 20 articles",
+  "rss feed is capped to the 20 most recent items across multiple listings",
   { skip: contentSkip() },
   async () => {
     const rss = await rssFeed();
+    assert.ok(rss, "expected combined rss feed descriptor");
+    assert.equal(rss.limit, 20);
     const capped = rss.items().slice(0, rss.limit);
 
-    assert.ok(
-      capped.length === rss.limit,
-      `expected ${rss.limit} items, got ${capped.length}`,
-    );
+    assert.equal(capped.length, 20);
 
     const byListing = new Map();
     for (const item of capped) {
@@ -36,7 +34,8 @@ test(
     assert.ok(byListing.has("talks"), "expected talks in the capped feed");
 
     for (const item of capped) {
-      assert.ok(rss.date(item), `item ${item.url} has no date`);
+      const rawDate = item.data.pubDate ?? item.data.date;
+      assert.ok(rawDate, `item ${item.url} missing concrete frontmatter date`);
     }
   },
 );
@@ -47,11 +46,12 @@ test(
   async () => {
     const rss = await rssFeed();
     const items = rss.items();
+    assert.ok(items.length > 20, "expected full combined feed to exceed 20 items");
 
     const stamps = items.map((item) => {
-      const when = rss.date(item);
-      if (!when) return 0;
-      const time = new Date(when).getTime();
+      const raw = item.data.pubDate ?? item.data.date;
+      if (!raw) return 0;
+      const time = Date.parse(String(raw));
       return Number.isNaN(time) ? 0 : time;
     });
 

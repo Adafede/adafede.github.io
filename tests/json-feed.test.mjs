@@ -66,3 +66,32 @@ test("buildJsonFeed serialises JSON Feed 1.1 with DOI ids, CiTO references, and 
     },
   ]);
 });
+
+test("buildJsonFeed omits optional fields when references, image, pdf, and date are absent", () => {
+  const raw = buildJsonFeed(
+    [
+      {
+        url: "/posts/minimal.html",
+        data: { title: "Minimal", pubDate: "invalid-date" },
+      },
+    ],
+    {
+      url: "https://adafede.github.io/",
+      renderBody: () => ({
+        html: "<p>Body.</p>",
+        firstParagraph: "Body.",
+        image: "",
+        references: [],
+      }),
+    },
+  );
+  const feed = JSON.parse(raw);
+  const item = feed.items[0];
+  assert.equal(item.id, "https://adafede.github.io/posts/minimal.html");
+  assert.equal(item.date_published, "");
+  assert.equal("date_modified" in item, true);
+  assert.equal(item.date_modified, "");
+  assert.equal("_references" in item, false);
+  assert.equal("image" in item, false);
+  assert.equal("attachments" in item, false);
+});
