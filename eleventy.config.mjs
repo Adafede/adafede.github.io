@@ -819,6 +819,12 @@ export default function (eleventyConfig) {
     encodeURIComponent(String(value ?? "")),
   );
 
+  eleventyConfig.addFilter("cssAttrEscape", (value) =>
+    String(value ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/"/g, '\\"'),
+  );
+
   /**
    * The first `count` items of an array.
    *

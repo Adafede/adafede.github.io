@@ -34,15 +34,18 @@ Run: uv run python scripts/site/build_talkmap.py
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
-import sys
 from collections import Counter
+from collections.abc import Callable
 from html import escape
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "src" / "content" / "talks"
@@ -91,6 +94,7 @@ def city_name(location: str) -> str:
 
 
 def project(lon: float, lat: float) -> tuple[float, float]:
+    """Project WGS84 longitude and latitude onto the equirectangular SVG viewport."""
     x = (lon - LON_MIN) / (LON_MAX - LON_MIN) * WIDTH
     y = (LAT_MAX - lat) / (LAT_MAX - LAT_MIN) * HEIGHT
     return x, y
@@ -107,8 +111,11 @@ def _clip_ring(
 
     def clip_edge(
         poly: list[tuple[float, float]],
-        inside: Any,
-        intersect: Any,
+        inside: Callable[[tuple[float, float]], bool],
+        intersect: Callable[
+            [tuple[float, float], tuple[float, float]],
+            tuple[float, float],
+        ],
     ) -> list[tuple[float, float]]:
         if not poly:
             return []
@@ -157,11 +164,13 @@ def land_paths() -> str:
     paths = []
     for feature in features:
         geometry = feature.get("geometry") or {}
-        polygons = (
-            [geometry["coordinates"]]
-            if geometry.get("type") == "Polygon"
-            else geometry.get("coordinates", [])
-        )
+        geom_type = geometry.get("type")
+        if geom_type == "Polygon":
+            polygons = [geometry["coordinates"]]
+        elif geom_type == "MultiPolygon":
+            polygons = geometry.get("coordinates", [])
+        else:
+            continue
         for polygon in polygons:
             for ring in polygon:
                 if len(ring) < 3:
@@ -192,9 +201,15 @@ def write_land(d: str) -> None:
     )
 
 
+def _display_path(path: Path) -> Path:
+    return path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+
+
 def main() -> int:
+    """Render the build-time SVG talk map and accessible country listing."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     if not CONTENT.exists():
-        print(f"  ! no talk content at {CONTENT}", file=sys.stderr)
+        logger.error("  ! no talk content at %s", CONTENT)
         return 1
 
     cache = (
@@ -229,15 +244,17 @@ def main() -> int:
     if missing:
         # Loud, not silent: an unmapped talk looks identical to a mapped one
         # otherwise, and the count would quietly drift.
-        print(
-            f"  ! {sum(missing.values())} talk(s) skipped, location not in {GEOCACHE.name}:",
+        logger.warning(
+            "  ! %d talk(s) skipped, location not in %s:",
+            sum(missing.values()),
+            GEOCACHE.name,
         )
         for location, n in missing.most_common():
-            print(f"      {location} x{n}")
+            logger.warning("      %s x%d", location, n)
 
     if not places:
-        print("  ! no geocoded talks; talk map not written")
-        return 0
+        logger.error("  ! no geocoded talks; talk map not written")
+        return 1
 
     # Aggregate by country. A marker per city clutters the map badly, because
     # most of the talks are within a few hundred kilometers of each other: the
@@ -288,10 +305,14 @@ def main() -> int:
     labels: list[tuple[float, float, float]] = []
     positioned = []
     for country, entry, x, y, radius in discs:
-        half_width = 5.2 * len(country)
-        label_y = y + radius + 14
+        count = len(entry["talks"])
+        half_width = 5.2 * len(f"{country} {count}")
+        label_y = min(y + radius + 14, HEIGHT - 8.0)
         for step in range(14):
-            label_y = y + radius + 14 + step * 15
+            candidate_y = y + radius + 14 + step * 15
+            if candidate_y > HEIGHT - 8.0:
+                break
+            label_y = candidate_y
             clash_label = any(
                 abs(px - x) < half_width + pw + 6 and abs(py - label_y) < 14
                 for px, py, pw in labels
@@ -331,7 +352,7 @@ def main() -> int:
     listing = []
     for country, entry in ranked:
         rows = "".join(
-            f'<li typeof="Event" resource="https://adafede.github.io{escape(t["url"])}">'
+            f'<li typeof="Event" resource="https://adafede.github.io{escape(t["url"])}#event">'
             f'<a href="{escape(t["url"])}" property="url"><span property="name"{lang_attr(t["titleLang"])}>{escape(t["title"])}</span></a>'
             f'<span class="talk-map__venue">'
             f'<span property="location" typeof="Place"><span property="name">{escape(city_name(location))}</span></span>'
@@ -344,11 +365,13 @@ def main() -> int:
             )
         )
         cities = ", ".join(city_name(c) for c in sorted(entry["cities"]))
+        count = len(entry["talks"])
+        noun = "talk" if count == 1 else "talks"
         listing.append(
             f'<details class="talk-map__place"><summary>'
             f'<span class="talk-map__country-name">{escape(country)}</span>'
-            f'<span class="talk-map__count">{len(entry["talks"])}'
-            f'<span class="visually-hidden"> talks:</span></span>'
+            f'<span class="talk-map__count">{count}'
+            f'<span class="visually-hidden"> {noun}:</span></span>'
             f'<span class="talk-map__cities">{escape(cities)}</span>'
             f"</summary><ul>{rows}</ul></details>",
         )
@@ -364,11 +387,6 @@ def main() -> int:
 
     total = sum(len(c["talks"]) for c in countries.values())
     html = f"""<div class="talk-map" role="group" aria-labelledby="talk-map-caption">
-{{# Decorative: the list below carries exactly the same information as the
-     markers, so a screen reader gains nothing from this being an image. Saying
-     so also keeps the contrast checker from measuring text inside a vector
-     drawing, which it resolves against no background and always fails. The land
-     outline is a separate cached file, drawn under the markers. #}}
 <svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true" focusable="false">{land_markup}
   {"".join(markers)}
 </svg>
@@ -378,9 +396,18 @@ def main() -> int:
 """
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(html, encoding="utf-8")
-    print(f"  + {OUT.relative_to(ROOT)} ({len(countries)} countries, {total} talks)")
+    logger.info(
+        "  + %s (%d countries, %d talks)",
+        _display_path(OUT),
+        len(countries),
+        total,
+    )
     if land:
-        print(f"  + {LAND_OUT.relative_to(ROOT)} ({len(land) // 1024} KB outline)")
+        logger.info(
+            "  + %s (%d KB outline)",
+            _display_path(LAND_OUT),
+            len(land) // 1024,
+        )
     return 0
 
 

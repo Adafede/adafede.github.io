@@ -26,9 +26,10 @@ eleventyExcludeFromCollections: true
        thirty-three in articles.xml. RSS allows one, and a reader that takes the
        first and stops would otherwise be reading the date of whatever item
        happened to be rendered first. #}
-    {% set newest = feed.items() | limitCount(feed.limit) | latestDate(feed.date) %}
+    {% set feedItems = feed.items() | limitCount(feed.limit) %}
+    {% set newest = feedItems | latestDate(feed.date) %}
     {% if newest %}<lastBuildDate>{{ newest | toRfc822 }}</lastBuildDate>{% endif %}
-    {% for item in feed.items() | limitCount(feed.limit) %}
+    {% for item in feedItems %}
     <item>
       <title>{{ item.data.title }}</title>
       <link>{{ site.url }}{{ item.url }}</link>

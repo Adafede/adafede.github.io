@@ -37,8 +37,8 @@ eleventyExcludeFromCollections: true
 
     <p class="event-detail__meta">
       {% if talk.data.date %}<time property="startDate" datatype="xsd:date" datetime="{{ talk.data.date | readableDate }}">{{ talk.data.date | readableDate }}</time>{% endif %}
-      {% if talk.data.venue %} · <span class="event-detail__venue" property="superEvent" typeof="Event"><span property="name"{% if talk.data.venueLang %} lang="{{ talk.data.venueLang }}"{% endif %}>{{ talk.data.venue }}</span></span>{% endif %}
-      {% if talk.data.location %} · <span property="location" typeof="Place"><span property="name address">{{ talk.data.location }}</span></span>{% endif %}
+      {% if talk.data.venue %}{% if talk.data.date %} · {% endif %}<span class="event-detail__venue" property="superEvent" typeof="Event"><span property="name"{% if talk.data.venueLang %} lang="{{ talk.data.venueLang }}"{% endif %}>{{ talk.data.venue }}</span></span>{% endif %}
+      {% if talk.data.location %}{% if talk.data.date or talk.data.venue %} · {% endif %}<span property="location" typeof="Place"><span property="name address">{{ talk.data.location }}</span></span>{% endif %}
     </p>
     {% if talk.data.tags.length %}
     <ul class="tag-list" property="keywords" content="{{ talk.data.tags | join(', ') }}" aria-label="Tags">

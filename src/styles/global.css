@@ -14,7 +14,7 @@
  *   - A restrained radius scale and no shadows in the resting state.
  *
  * Every text/background pair is verified by scripts/site/check-contrast.mjs,
- * which parses all three token blocks rather than trusting the values.
+ * which parses both light and dark token blocks rather than trusting the values.
  *
  * Contrast targets: 4.5:1 for text, 3:1 for borders and other non-text.
  */
@@ -88,7 +88,7 @@
   --code-bg: #f3f0ea;
   /* Outline on the expertise circles. Grey rather than white: white reads as a
      hard cut across the pale fills. Sized to sit entirely inside the gap the
-     generator leaves between circles — see .expertise__topic circle. */
+     generator leaves between circles — see .expertise__pack a circle. */
   --expertise-stroke: rgb(28 26 22 / 0.14);
   --shadow: 0 1px 2px rgb(27 26 23 / 0.04);
 }
@@ -185,8 +185,7 @@ h4 {
   margin-block: var(--space-m) var(--space-3xs);
 }
 
-/* A short rule under the top-level heading gives the page an anchor point
-   without needing a hero, which this site does not have. */
+/* A short lede under the top-level heading gives the page an anchor point. */
 h1 + .page-header__lede {
   margin-block-start: var(--space-xs);
 }
@@ -424,7 +423,6 @@ figcaption {
   }
   .site-header,
   .skip-link,
-  .qlever,
   .comments {
     display: none !important;
   }
@@ -520,7 +518,7 @@ figcaption {
 .tabset:has(.tabset__radio--4:checked) .tabset__tab--4,
 .tabset:has(.tabset__radio--5:checked) .tabset__tab--5,
 .tabset:has(.tabset__radio--6:checked) .tabset__tab--6 {
-  color: var(--surface);
+  color: var(--brand-ink);
   background: var(--brand);
   border-color: var(--brand);
 }
@@ -595,8 +593,7 @@ figcaption {
   margin-inline-end: auto;
 }
 
-/* One right-hand cluster, so the theme control and the two utility links can
-   never drift apart on the way to a narrow viewport. */
+/* Right-hand cluster for the utility links so they stay aligned at narrow widths. */
 .site-header__controls {
   display: flex;
   align-items: center;
@@ -639,9 +636,8 @@ figcaption {
   font-weight: 500;
   line-height: 1.5;
   color: var(--text-muted);
-  text-decoration: none;
-  /* Underline as the affordance, which is how the minimalism reference marks the
-     active page: colour alone is not enough of a signal. */
+  /* Underline as the affordance: colour alone is not enough of a signal for
+     the active page. */
   text-decoration: underline;
   text-decoration-color: transparent;
   text-decoration-thickness: 1.5px;
@@ -708,23 +704,18 @@ figcaption {
   max-width: var(--measure);
 }
 
-/* The CV reuses .article for its markup but is a full-width listing, not a
-   reading column — capping it at the measure made it visibly narrower than
-   every other page. Its own prose blocks still hold the measure via .prose. */
+/* The CV uses `.cv` rather than `.article` because it is a full-width listing;
+   its prose blocks still hold the measure via `.prose`. */
 .cv {
   max-width: var(--wide);
 }
 
-/* Opt-out from the reading measure. Prose is capped for line length, but a CV is
-   a listing, and one column at 66ch next to full-width entries reads as a
-   mistake rather than as restraint. */
-/* Two classes, not one: `.prose` is declared later in the file, and at equal
-   specificity the later rule would win. */
+/* Opt-out from the reading measure for full-width prose blocks such as the CV bio. */
 .prose.prose--wide {
   max-width: none;
 }
 
-/* RSS and Source sit after the page links, as in Quarto, so there is no footer. */
+/* RSS and Source utility controls sit after the primary navigation links. */
 .site-nav--utility {
   gap: var(--space-3xs);
   margin-inline-start: auto;
@@ -831,9 +822,7 @@ figcaption {
   border-block-end: 1px solid var(--border);
 }
 
-/* A post is a page of its own, not a column inside a listing, so it takes the
-   full container the way the CV does. Two classes, not one: `.post-header` is
-   declared again further down and would otherwise win on source order. */
+/* A post is a standalone page, so its header and prose take the full container width. */
 .post.post--wide .post-header,
 .post.post--wide .prose {
   max-width: none;
@@ -1010,8 +999,7 @@ figcaption {
    the document than the title that owns it. The date and author text alongside
    are deliberately left alone: clicking those should still open the post.
  */
-.entry__meta a,
-.entry__actions a {
+.entry__meta a {
   position: relative;
 }
 
@@ -1219,19 +1207,10 @@ figcaption {
   cursor: pointer;
 }
 
-/* No outline at rest. The circles are separated by a gap the generator bakes
-   into the geometry instead, because circles from the packer touch each other:
-   an outline on a shared boundary is centred on it, so the two outlines collide
-   across the join and read as overlapping circles even though the fills never
-   overlap. Removing the outline removes the collision. */
 /* The outline is a hairline that lives entirely in the gap between circles.
    The generator leaves GAP units between neighbouring fills and this stroke is
-   narrower than GAP, so the two outlines of adjacent circles cannot reach each
-   other — which is the collision that made the packing look overlapped before.
-   paint-order puts the stroke under the fill, so only its outer half is drawn
-   and the visible line is half the nominal width: 2.2 leaves about one
-   screen pixel of outline, which is the thinnest that still reads as a border
-   rather than as an artefact. */
+   narrower than GAP, so adjacent outlines cannot collide across the join.
+   paint-order puts the stroke under the fill, leaving ~1px visible. */
 .expertise__pack a circle {
   stroke: var(--expertise-stroke);
   stroke-width: 2.2;
@@ -1239,8 +1218,7 @@ figcaption {
   transition: opacity 0.15s ease;
 }
 
-/* Hovered or focused, a ring is useful: there is no resting outline to grow
-   from, and one circle at a time is picked out. */
+/* Hovered or focused, highlight one circle at a time. */
 .expertise__pack a:hover circle,
 .expertise__pack a:focus-visible circle {
   opacity: 0.82;
@@ -1413,13 +1391,6 @@ figcaption {
   font-size: var(--step--1);
   color: var(--text-muted);
   border-block-end: 1px solid var(--border-strong);
-}
-
-@media (max-width: 32rem) {
-  .timeline > li {
-    grid-template-columns: 1fr;
-    gap: var(--space-3xs);
-  }
 }
 
 /* --------------------------------------------------------------- article page */
@@ -1770,22 +1741,6 @@ a[role="doc-biblioref"]:hover {
 
 /* ---------------------------------------------------------------- utilities */
 
-.note {
-  padding: var(--space-s);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
-  border-inline-start: 3px solid var(--brand);
-  border-radius: var(--radius);
-  font-size: var(--step--1);
-}
-
-.note > :first-child {
-  margin-block-start: 0;
-}
-.note > :last-child {
-  margin-block-end: 0;
-}
-
 .button {
   display: inline-flex;
   align-items: center;
@@ -1843,7 +1798,7 @@ a[role="doc-biblioref"]:hover {
   font-size: var(--step--1);
 }
 
-/* The home hero and CV render identifiers as a list, not a run of paragraphs. */
+/* Contact and profile links render as an inline list without bullets. */
 .identifiers li {
   margin: 0;
   list-style: none;
@@ -1948,7 +1903,7 @@ a[role="doc-biblioref"]:hover {
   .site-header {
     /* Ignore the notch in portrait, respect it in landscape. */
     padding-block-start: env(safe-area-inset-top);
-    padding-inline: env(safe-area-inset-right) env(safe-area-inset-left);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     /* Two rows are too tall to pin: a 150px sticky bar eats a fifth of a phone
        screen. On a phone the header scrolls away with the rest of the page,
        so no backdrop blur layer is needed either. */
@@ -2078,22 +2033,12 @@ a[role="doc-biblioref"]:hover {
     transform: none;
   }
 
-  /* The whole card is the link target, so it must read as tappable. */
-  .entry__title a::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-  }
-
   .timeline > li {
     grid-template-columns: 1fr;
     gap: var(--space-3xs);
   }
 
-  /* The hero's two-column grid squeezes the text into a narrow strip beside the
-     portrait on a phone. Below this width it becomes one column: name, portrait,
-     text — the same order as the markup, no explicit placement needed. */
+  /* On mobile, move the portrait beside the name and give the hero text its own full-width row. */
   .hero {
     grid-template-columns: 5.5rem minmax(0, 1fr);
     gap: var(--space-s) var(--space-m);
@@ -2242,14 +2187,8 @@ a[role="doc-biblioref"]:hover {
   margin: 0;
 }
 
-/* A button styled like a tag, so the control and the tags it matches share one
-   appearance. 44px tall so it is reachable with a thumb. */
-/* A label standing in for a hidden checkbox: it needs the cursor and the padding
-   a button would have had. */
-/* A label standing in for a hidden checkbox. It is a flex box rather than an
-   inline-block with padding, so the text is centred in the control's height
-   instead of sitting against the top of it — which is what an inline-block
-   with only `min-block-size` does. */
+/* Label styled like a pill tag for the hidden checkbox (flex centers vertically;
+   2.25rem on desktop, 2.75rem/44px touch target on narrow viewports). */
 .tag-filter label.tag {
   display: inline-flex;
   align-items: center;
@@ -2289,12 +2228,8 @@ a[role="doc-biblioref"]:hover {
   outline-offset: 2px;
 }
 
-/* The count is dimmed with `opacity`, which drops it below the contrast
-   minimum. A muted colour that still passes reads as secondary without
-   becoming unreadable. */
-/* The count inherits the label's colour: muted on a resting pill, accent-ink on
-   a selected one. It is deliberately not dimmed with `opacity`, which drops it
-   below the contrast minimum against the pill background. */
+/* Inherit the label's colour (muted at rest, brand-ink when checked) rather than
+   dimming with opacity, which breaks contrast. */
 .tag-filter__count {
   color: inherit;
   line-height: 1;
@@ -2319,15 +2254,6 @@ a[role="doc-biblioref"]:hover {
   vertical-align: baseline;
 }
 
-.sr-heading {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* ------------------------------------------------------------ detail pages */
 
 /* Talks, courses and varia entries: a title, the facts, then the body.
@@ -2338,8 +2264,8 @@ a[role="doc-biblioref"]:hover {
   margin-inline: auto;
 }
 
-/* Two classes: `.prose` is declared later and would win on source order. */
-.event-detail.event-detail .prose {
+/* Higher specificity than `.prose` so detail page bodies take full width. */
+.event-detail .prose {
   max-width: none;
 }
 
@@ -2400,7 +2326,7 @@ a[role="doc-biblioref"]:hover {
 }
 
 /* The markers are inlined into the talks page (scripts/site/build_talkmap.py)
-   so they use the page's own tokens and follow the theme switch. The land
+   so they use the page's own tokens and adapt to prefers-color-scheme. The land
    outline under them is a separate cached file with fixed "paper map" colours —
    it is most of the drawing and does not need to change with the theme. */
 .talk-map {
@@ -2578,6 +2504,7 @@ a .registry-icon {
 .registry-icon--scholia {
   block-size: 1.3em;
   inline-size: 1.3em;
+  max-inline-size: 1.3em;
   /* Deeper than the default because this lockup is device-over-wordmark, so its
      visual centre sits above the middle of its own box. At 1.3em/-0.3em the
      device lands level with the cap height and the wordmark tucks under the

@@ -43,7 +43,7 @@ export default function listingFeeds() {
       title: "Posts",
       url: "/posts.html",
       items: () => content.posts(),
-      date: (item) => item.data.date || item.data.pubDate,
+      date: (item) => item.data.updatedDate || item.data.date || item.data.pubDate,
     },
     {
       slug: "varia",

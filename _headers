@@ -14,7 +14,7 @@
 
   # Harden against XSS and clickjacking: zero scripts (`script-src 'none'`).
   # Simple Analytics runs via its JavaScript-free image pixel (permitted by `img-src`).
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.wikidata.org https://*.wikimedia.org https://*.scholia.wiki https://hypothes.is; frame-src 'self' https://*.wikidata.org https://*.scholia.wiki; media-src 'self'; manifest-src 'self'; worker-src 'self' blob:; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://*.wikidata.org https://*.scholia.wiki; media-src 'self'; manifest-src 'self'; worker-src 'self'; upgrade-insecure-requests
 
   # Prevent MIME type sniffing
   X-Content-Type-Options: nosniff
@@ -44,7 +44,11 @@
   X-Robots-Tag: noai, noimageai
 
   # Machine-readable discovery links for agents and crawlers
-  Link: </sitemap.xml>; rel="sitemap", </rss.xml>; rel="alternate"; type="application/rss+xml", </posts.json>; rel="alternate"; type="application/feed+json", </llms.txt>; rel="alternate"; type="text/markdown", </llm.txt>; rel="alternate"; type="text/markdown", </humans.txt>; rel="author", </.well-known/api-catalog>; rel="service-desc"; type="application/linkset+json", </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </.well-known/ard.json>; rel="ard"; type="application/ai-catalog+json", </robots.txt>; rel="robots"
+  Link: </sitemap.xml>; rel="sitemap", </rss.xml>; rel="alternate"; type="application/rss+xml", </posts.json>; rel="alternate"; type="application/feed+json", </llm.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Content-Type: text/markdown; charset=utf-8
+
+/llms.txt>; rel="alternate"; type="text/markdown", </llm.txt>; rel="alternate"; type="text/markdown", </humans.txt>; rel="author", </.well-known/api-catalog>; rel="service-desc"; type="application/linkset+json", </.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </.well-known/ard.json>; rel="ard"; type="application/ai-catalog+json", </robots.txt>; rel="robots"
 
 # =============================================================================
 # HTML Pages - always revalidate, never stale
@@ -179,6 +183,10 @@
   Cache-Control: public, max-age=86400
   Content-Type: text/plain; charset=utf-8
 
+/llm.txt
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+  Content-Type: text/markdown; charset=utf-8
+
 /llms.txt
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
   Content-Type: text/markdown; charset=utf-8
@@ -208,4 +216,4 @@
 /.well-known/agent-skills/*
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
-# (Talk map is inlined into the page; no separate cache rule needed.)
+# (Talk map markers are inlined into the page; the land outline SVG is cached under /talk-map-land.svg.)

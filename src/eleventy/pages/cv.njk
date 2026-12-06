@@ -4,9 +4,6 @@ title: Curriculum Vitæ
 description: "Curriculum vitæ of Adriano Rutz: bio, professional experience, education, awards and sports."
 permalink: /cv.html
 ---
-{# addGlobalData exposes `curriculum` at the top of the cascade; cvData is
-   just a local alias so the template reads clearly. #}
-{% set cvData = curriculum %}
 <article class="cv" vocab="https://schema.org/" typeof="ProfilePage" resource="{{ site.url }}/cv.html">
   <div property="mainEntity" typeof="Person" resource="wd:Q97455964">
   <span property="sameAs" resource="https://orcid.org/0000-0003-0443-9902"></span>
@@ -24,15 +21,15 @@ permalink: /cv.html
        and the postcode ended up — attached to Field and to Languages — because
        there was nowhere else for them to go. cv/template.tex reads those same
        values into the PDF, which is where they belong. #}
-    {% if cvData.meta.profession or cvData.meta.meta.length %}
+    {% if curriculum.meta.profession or curriculum.meta.meta.length %}
     <dl class="cv-header__facts">
-      {% if cvData.meta.profession %}
+      {% if curriculum.meta.profession %}
       <div class="cv-header__fact">
         <dt>Profession</dt>
-        <dd property="jobTitle">{{ cvData.meta.profession }}</dd>
+        <dd property="jobTitle">{{ curriculum.meta.profession }}</dd>
       </div>
       {% endif %}
-      {% for item in cvData.meta.meta %}
+      {% for item in curriculum.meta.meta %}
       {% set prop = item.title | schemaProperty %}
       <div class="cv-header__fact">
         <dt>{{ item.title }}</dt>
@@ -60,7 +57,7 @@ permalink: /cv.html
        even carry `phone` or `website` across, so there is nothing here to
        accidentally print. A link to this site from this site says nothing, and
        a phone number on a public page is only a thing to be collected. #}
-    {% set contact = cvData.meta.contact or {} %}
+    {% set contact = curriculum.meta.contact or {} %}
     {% if contact.email or contact.location %}
      {# An address element is the right one for "where this person is", and it is
         also what carries the structured data for the location. #}
@@ -72,7 +69,7 @@ permalink: /cv.html
            {# Unlinked and obfuscated in HTML rather than a mailto: link; CSS hides
               the decoy token from sight, screen readers, and clipboard copy while
               entities and comments break naive markup scrapers. #}
-           <dd><span class="contact-obfuscated">{{ contact.email | obfuscateEmailHtml | safe }}</span></dd>
+           <dd>{{ contact.email | obfuscateEmailHtml | safe }}</dd>
          </div>
          {% endif %}
          {% if contact.location %}
@@ -101,7 +98,7 @@ permalink: /cv.html
     {# Full width, like every other part of the CV: the reading measure is set
        for article prose, and here it left the Bio as the one narrow column on a
        page that is otherwise edge to edge. #}
-    <div class="prose prose--wide" property="description">{{ cvData.bio | renderMarkdown | safe }}</div>
+    <div class="prose prose--wide" property="description">{{ curriculum.bio | renderMarkdown | safe }}</div>
   </section>
 
   {% set sectionProps = { 'professional-experience': 'hasOccupation', 'education': 'alumniOf', 'awards': 'award' } %}
