@@ -1,116 +1,74 @@
 # Scripts Directory
 
-Post-processing scripts for Quarto output with semantic web annotations.
+Build, migration, validation, and legacy Quarto processing scripts.
 
 ## Overview
 
-This directory contains scripts for processing Quarto output with the following
-features:
+The repository contains two script trees:
 
-- **CiTO citations** - Citation typing ontology annotations
-- **ROR affiliations** - Research organization registry links
-- **ORCID integration** - Author identification and Scholia links
-- **DOI metadata** - Digital object identifiers
-- **Semantic markup** - RDFa and Schema.org annotations
-
-## Architecture
-
-```
-┌─────────────────────────────────────┐
-│      ORCHESTRATION LAYER            │  ← Coordinates workflow
-│    prerender.py, postrender.py      │
-└─────────────────────────────────────┘
-                 ▼
-┌─────────────────────────────────────┐
-│       SERVICES LAYER                │  ← Business logic
-│  Cito • Metadata • Author • ROR     │
-└─────────────────────────────────────┘
-        ▼                    ▼
-┌─────────────────────────────────────┐
-│      INFRASTRUCTURE LAYER           │  ← Reusable utilities
-│  filesystem, html_processor, logger │
-│  text, xml_parser, yaml_loader      │
-└─────────────────────────────────────┘
-```
+- **`scripts/site/`**: active Eleventy build, content migration, asset
+  optimisation, PDF orchestration, and static validators.
+- **`scripts/{infrastructure,services,utilities}/`**,
+  **`scripts/prerender.py`**, and **`scripts/postrender.py`**: legacy Quarto
+  HTML pipeline kept for `.forgejo/workflows/publish.yml`. When
+  `render-pdfs.mjs` builds PDFs for Eleventy, it sets `PDF_ONLY=1` so pre- and
+  post-render HTML steps short-circuit.
 
 ## Directory Structure
 
-```
+```text
 scripts/
-├── infrastructure/          # Reusable utilities
-│   ├── filesystem.py        # File operations
-│   ├── html_processor.py    # HTML manipulation
-│   ├── logger.py            # Centralized logging
-│   ├── text.py              # Text utilities
-│   ├── xml_parser.py        # XML parsing
-│   └── yaml_loader.py       # YAML parsing
-│
-├── services/                # Business logic
-│   ├── cito_service.py      # CiTO citation handling
-│   ├── metadata_service.py  # YAML metadata updates
-│   ├── author_service.py    # ORCID & Scholia links
-│   └── ror_service.py       # ROR affiliation linking
-│
-├── utilities/               # Specialized processing
-│   ├── convert_rss_to_json_feed.py       # RSS to JSON conversion
-│   ├── inject_cito_annotations_in_rss.py # CiTO RSS injection
-│   ├── inject_doi_in_rss.py              # DOI RSS injection
-│   ├── process_qmd_directory.py          # Batch QMD processing
-│   ├── run_pandoc_for_all_qmds.py        # PDF generation
-│   └── talkmap.py                        # Talk location mapping
-│
-├── prerender.py             # Pre-render orchestration
-├── postrender.py            # Post-render orchestration
-└── config.py                # Configuration
+├── site/                    # Active Eleventy content pipeline and validators
+│   ├── _frontmatter.py      # Shared YAML frontmatter and DOI helpers
+│   ├── academic_cv.py       # Publication/talk formatting for cv-academic.qmd
+│   ├── artwork-size.mjs     # Artwork image dimension probing
+│   ├── build_expertise.py   # Wikidata expertise SVG circle chart generator
+│   ├── build_talkmap.py     # Self-contained SVG talk map generator
+│   ├── check-*.mjs          # Static HTML/link/RDFa/contrast/doc/endpoint validators
+│   ├── check_rdfa_graph.py  # pyRdfa RDFa graph validator
+│   ├── clean.mjs            # Build directory cleaner
+│   ├── fetch-artwork.mjs    # Artwork caching and sizing
+│   ├── html.mjs             # Shared HTML tokenization and text helpers
+│   ├── inline-css.mjs       # Critical CSS extractor via LightningCSS
+│   ├── migrate_posts.py     # Quarto .qmd -> src/content/ Markdown/JSON converter
+│   ├── minify-css.mjs       # Global CSS minifier
+│   ├── optimize_artwork.py  # WebP responsive thumbnail generator
+│   ├── optimize_images.py   # Screenshot WebP conversion and dimension rewriting
+│   ├── prune-site.mjs       # Prune _site/ back to rendered PDFs
+│   ├── render-pdfs.mjs      # Quarto --to pdf wrapper
+│   └── stage-public.mjs     # Static asset staging into public/
+├── infrastructure/          # Legacy Quarto I/O, logging, XML, and YAML wrappers
+├── services/                # Legacy Quarto Author, CiTO, Metadata, PDF, and ROR services
+├── utilities/               # Legacy Quarto HTML/RSS/JSON/accessibility post-processors
+├── prerender.py             # Legacy Quarto pre-render hook
+├── postrender.py            # Legacy Quarto post-render hook
+├── config.py                # Legacy Quarto configuration constants
+└── url_utils.py             # Shared hostname and URL validation helpers
 ```
 
 ## Quick Start
 
-### Build Site
+Run the Eleventy content sync:
 
-```bash
-uv run quarto render
+```sh
+uv run python scripts/site/migrate_posts.py
 ```
 
-### Use in Code
+Run the script test suite:
+
+```sh
+uv run pytest -q
+```
+
+Example programmatic usage from the repository root:
 
 ```python
-import sys
+from pathlib import Path
+from scripts.infrastructure import FileSystem, HtmlProcessor
+from scripts.services import CitoService
 
-sys.path.insert(0, "scripts")
-
-from services import CitoService, AuthorService
-from infrastructure import FileSystem, HtmlProcessor
-from utilities import talkmap, process_qmd_directory
-
-# Initialize
-fs = FileSystem(project_root)
+fs = FileSystem(Path("."))
 cito = CitoService(fs, HtmlProcessor())
-
-# Use
 posts = fs.find_posts("posts")
 citations = cito.parse_citations_from_qmd(posts[0])
 ```
-
-## Automatic Processing
-
-The scripts run automatically during Quarto's build process:
-
-```yaml
-# _quarto.yml
-project:
-  pre-render:
-    - scripts/prerender.py
-  post-render:
-    - scripts/postrender.py
-```
-
-### What Happens
-
-**Pre-render (`prerender.py`):** - Updates post metadata (dates, DOIs) - Ensures
-all QMD files have correct frontmatter
-
-**Post-render (`postrender.py`):** 1. Generates PDFs with Pandoc 2. Processes
-articles, talks, teaching (injects ROR \+ ORCID) 3. Processes posts (injects
-CiTO \+ ROR \+ ORCID) 4. Updates RSS feeds (DOIs \+ CiTO annotations) 5.
-Converts RSS to JSON Feed

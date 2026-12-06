@@ -119,6 +119,41 @@ if (contents.has("llms.txt") && contents.has("llm.txt")) {
   }
 }
 
+/* ------------------------------------------- 2b. api-catalog linkset --- */
+
+const API_CATALOG_PATH = ".well-known/api-catalog";
+if (contents.has(API_CATALOG_PATH)) {
+  try {
+    const catalog = JSON.parse(contents.get(API_CATALOG_PATH));
+    if (!Array.isArray(catalog?.linkset) || catalog.linkset.length === 0) {
+      problems.push(`${API_CATALOG_PATH}: top-level "linkset" must be a non-empty array`);
+    } else {
+      for (const ctx of catalog.linkset) {
+        if (typeof ctx?.anchor !== "string" || !ctx.anchor) {
+          problems.push(`${API_CATALOG_PATH}: linkset entry missing string "anchor"`);
+        }
+        for (const [rel, targets] of Object.entries(ctx ?? {})) {
+          if (rel === "anchor") continue;
+          if (!Array.isArray(targets)) {
+            problems.push(`${API_CATALOG_PATH}: relation "${rel}" must map to an array`);
+            continue;
+          }
+          for (const target of targets) {
+            if (typeof target?.href !== "string" || !target.href) {
+              problems.push(`${API_CATALOG_PATH}: target under "${rel}" missing "href"`);
+            }
+            if ("rel" in (target ?? {})) {
+              problems.push(`${API_CATALOG_PATH}: target under "${rel}" must not embed "rel" (RFC 9264)`);
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    problems.push(`${API_CATALOG_PATH}: invalid JSON (${err.message})`);
+  }
+}
+
 /* --------------------------------------------- 3. the skill files agree --- */
 
 const INDEX_PATH = ".well-known/agent-skills/index.json";

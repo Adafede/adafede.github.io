@@ -6,14 +6,15 @@ with [Quarto](https://quarto.org/) + LaTeX, so the two stay decoupled: Quarto is
 no longer the website renderer, only the PDF renderer.
 
 - **Content source of truth** --- the `.qmd` files and
-  `_includes/entities/*.yml`.
+  `_includes/entities/{authors,affiliations}/*.yml`.
 - **HTML site** --- [Eleventy](https://www.11ty.dev/) reads Markdown extracted
   from the `.qmd` sources into `src/content/` by
   `scripts/site/migrate_posts.py`.
 - **PDFs** --- `scripts/site/render-pdfs.mjs` runs
   `uv run quarto render --to pdf` for exactly the documents that opt in
-  (`cv.qmd` and posts with `format-links: [pdf]`). Quarto is optional for local
-  HTML development: if it isn't installed the build proceeds without PDFs.
+  (`cv.qmd`, `cv-academic.qmd`, and posts with `format-links: [pdf]`). Quarto is
+  optional for local HTML development: if it isn't installed the build proceeds
+  without PDFs.
 
 ## Install
 

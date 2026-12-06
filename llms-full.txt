@@ -27,6 +27,7 @@ This website is Adriano Rutz's personal academic and research profile. It contai
 - [humans.txt](https://adafede.github.io/humans.txt)
 - [Security policy](https://adafede.github.io/.well-known/security.txt)
 - [API catalog](https://adafede.github.io/.well-known/api-catalog)
+- [Concise guide](https://adafede.github.io/llms.txt)
 - [Agent skills index](https://adafede.github.io/.well-known/agent-skills/index.json)
 
 ## Citation and attribution guidance

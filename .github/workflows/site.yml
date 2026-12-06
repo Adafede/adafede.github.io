@@ -34,6 +34,12 @@ jobs:
 
       - uses: pandoc/actions/setup@86321b6dd4675f5014c611e05088e10d4939e09e
 
+      - name: Install system packages (webp, chromium)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends chromium webp
+          echo "CHROMIUM_PATH=$(command -v chromium || command -v chromium-browser)" >> "$GITHUB_ENV"
+
       - run: uv sync
 
       - run: bun install --frozen-lockfile
@@ -73,15 +79,24 @@ jobs:
 
       - run: bun run check:document
 
-      - name: Install Chromium for pa11y
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y chromium
-          echo "CHROMIUM_PATH=$(which chromium || which chromium-browser)" >> "$GITHUB_ENV"
-
       - run: |
-          bunx @11ty/eleventy --serve --port=8080 &
-          bunx wait-on http://localhost:8080/index.html --timeout=60000
+          python3 -m http.server 8080 --directory _eleventy_site &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          node -e '
+            const deadline = Date.now() + 30000;
+            async function wait() {
+              while (Date.now() < deadline) {
+                try {
+                  const res = await fetch("http://127.0.0.1:8080/index.html");
+                  if (res.ok) return;
+                } catch {}
+                await new Promise((r) => setTimeout(r, 200));
+              }
+              process.exit(1);
+            }
+            wait();
+          '
           PUPPETEER_EXECUTABLE_PATH="${CHROMIUM_PATH}" bun run check:a11y
 
       - run: bun run check:rdfa

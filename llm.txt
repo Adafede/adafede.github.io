@@ -23,6 +23,8 @@
 - [humans.txt](https://adafede.github.io/humans.txt)
 - [Security policy](https://adafede.github.io/.well-known/security.txt)
 - [API catalog](https://adafede.github.io/.well-known/api-catalog)
+- [Expanded guide](https://adafede.github.io/llms-full.txt)
+- [Agent skills](https://adafede.github.io/.well-known/agent-skills/index.json)
 
 ## Recommended citation and extraction behavior
 - Prefer canonical URLs under `https://adafede.github.io/`.
