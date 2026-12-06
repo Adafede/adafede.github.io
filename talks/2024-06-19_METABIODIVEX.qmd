@@ -2,7 +2,7 @@
 title: Traitement de Données et Outils d'Annotation MS/MS
 title-lang: fr
 venue-lang: fr
-venue: Ecole thématique METABIODIVEX 2024
+venue: École thématique METABIODIVEX 2024
 date: 2024-06-19
 location: Saint-Rémy-lès-Chevreuse, France
 categories:

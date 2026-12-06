@@ -1,7 +1,7 @@
 ---
 title: "A Distillate of the LOTUS Initiative in Natural Products Research:
   Sharing Information, Building Knowledge, Extracting Wisdom"
-venue: 71th International Congress and Annual Meeting of the Society for
+venue: 71st International Congress and Annual Meeting of the Society for
   Medicinal Plant and Natural Product Research
 date: 2023-07-03
 location: Dublin, Ireland
