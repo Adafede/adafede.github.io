@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -29,8 +30,10 @@ from rdflib import RDF, Graph, Namespace, URIRef
 
 logger = logging.getLogger(__name__)
 
-SITE_DIR = Path("_eleventy_site")
+ROOT = Path(__file__).resolve().parents[2]
+SITE_DIR = ROOT / "_eleventy_site"
 SITE_URL = "https://adafede.github.io"
+_TYPED_TAG_RE = re.compile(r"<[^>]*\btypeof=", re.IGNORECASE)
 SCHEMA = Namespace("https://schema.org/")
 PAGE_THINGS = frozenset(
     SCHEMA[name]
@@ -88,7 +91,7 @@ def parse_page(html: str, url: str) -> Graph:
     return pyRdfa(base=url, media_type="text/html").graph_from_source(io.StringIO(html))
 
 
-def graph_problems(graph: Graph, url: str) -> list[str]:
+def graph_problems(graph: Graph) -> list[str]:
     """List what is wrong with one page's graph; empty when it is sound."""
     problems: list[str] = []
     for subject in set(graph.subjects(RDF.type, SCHEMA.WebPage)):
@@ -103,10 +106,13 @@ def graph_problems(graph: Graph, url: str) -> list[str]:
         for subject in set(graph.subjects(prop, None)):
             if (subject, RDF.type, SCHEMA.Person) in graph:
                 problems.append(f"{subject} is a Person with {prop} (reversed link)")
+    http_iris: set[str] = set()
     for triple in graph:
         for term in triple:
             if isinstance(term, URIRef) and str(term).startswith("http://schema.org/"):
-                problems.append(f"http schema.org IRI {term}")
+                http_iris.add(str(term))
+    for iri in sorted(http_iris):
+        problems.append(f"http schema.org IRI {iri}")
     for predicate in set(graph.predicates()):
         name = str(predicate).removeprefix(str(SCHEMA))
         if str(predicate).startswith(str(SCHEMA)) and name in LINK_TYPES:
@@ -116,7 +122,7 @@ def graph_problems(graph: Graph, url: str) -> list[str]:
         # on the listing that links to it; any other pairing is a typo.
         entity = str(subject)
         if (
-            entity.startswith(SITE_URL)
+            entity.startswith(f"{SITE_URL}/")
             and "#" in entity
             and entity.split("#")[0] != str(page)
         ):
@@ -124,20 +130,47 @@ def graph_problems(graph: Graph, url: str) -> list[str]:
     return problems
 
 
-def check_site(site_dir: Path) -> list[str]:
-    """Parse every page under `site_dir` and collect the problems per page."""
+def _check_site_with_count(site_dir: Path) -> tuple[list[str], int]:
+    """Parse every page under `site_dir` and check per-page and cross-page graphs."""
     problems: list[str] = []
+    webpages: dict[URIRef, set[str]] = {}
+    things: dict[URIRef, list[tuple[str, str]]] = {}
+    pages = 0
     for path in sorted(site_dir.rglob("*.html")):
+        pages += 1
         rel = path.relative_to(site_dir).as_posix()
         url = f"{SITE_URL}/{rel}"
         html = path.read_text(encoding="utf-8")
         graph = parse_page(html, url)
-        if "typeof=" in html and not any(graph.subjects(RDF.type, None)):
+        if _TYPED_TAG_RE.search(html) and not any(graph.subjects(RDF.type, None)):
             # An empty graph from typed markup is a parse that failed quietly;
             # passing it would pass every check below.
             problems.append(f"{rel}: has typed RDFa but parsed to no typed node")
             continue
-        problems.extend(f"{rel}: {p}" for p in graph_problems(graph, url))
+        problems.extend(f"{rel}: {p}" for p in graph_problems(graph))
+        for subject in graph.subjects(RDF.type, SCHEMA.WebPage):
+            if isinstance(subject, URIRef):
+                webpages.setdefault(subject, set()).add(rel)
+        for subject, obj in graph.subject_objects(RDF.type):
+            if isinstance(subject, URIRef) and obj in PAGE_THINGS:
+                things.setdefault(subject, []).append(
+                    (rel, str(obj).removeprefix(str(SCHEMA))),
+                )
+
+    for iri in sorted(set(webpages) & set(things), key=str):
+        page_refs = webpages[iri]
+        for rel, kind in things[iri]:
+            if rel in page_refs:
+                continue  # Already reported as a per-page clash above.
+            problems.append(
+                f"{rel}: {iri} is both WebPage (on {', '.join(sorted(page_refs))}) and {kind}",
+            )
+    return problems, pages
+
+
+def check_site(site_dir: Path) -> list[str]:
+    """Parse every page under `site_dir` and collect the problems per page."""
+    problems, _ = _check_site_with_count(site_dir)
     return problems
 
 
@@ -147,10 +180,9 @@ def main() -> int:
     if not (SITE_DIR / "index.html").is_file():
         logger.error("Build first: %s/index.html is missing", SITE_DIR)
         return 2
-    problems = check_site(SITE_DIR)
+    problems, pages = _check_site_with_count(SITE_DIR)
     for problem in problems:
         logger.error(problem)
-    pages = len(list(SITE_DIR.rglob("*.html")))
     logger.info("RDFa graph: %d problem(s) in %d page(s)", len(problems), pages)
     return 1 if problems else 0
 

@@ -29,7 +29,11 @@ eleventyExcludeFromCollections: true
     <link rel="alternate" type="text/html" href="{{ site.url }}{{ post.url }}"/>
     <published>{{ post.data.pubDate | isoDate }}</published>
     <updated>{{ (post.data.updatedDate | default(post.data.pubDate)) | isoDate }}</updated>
+    {% if post.data.authors and post.data.authors.length %}
+    {% for author in post.data.authors %}<author><name>{{ author.name }}</name></author>{% endfor %}
+    {% else %}
     <author><name>{{ site.author }}</name></author>
+    {% endif %}
     {% for tag in post.data.tags %}<category term="{{ tag }}"/>{% endfor %}
     {% if post.data.doi %}<link rel="related" type="text/html" href="https://doi.org/{{ post.data.doi }}"/>{% endif %}
     <summary type="text">{{ post.data.description | plainText }}</summary>

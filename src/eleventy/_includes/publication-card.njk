@@ -31,10 +31,6 @@
     {% for author in article.data.authors %}{% if loop.index0 > 0 %}, {% endif %}<span property="author" typeof="Person"{% if author.qid %} resource="wd:{{ author.qid }}"{% endif %}><span property="name">{{ author.name }}</span></span>{% endfor %}
   </p>
   {% endif %}
-  {# The abstract is clipped to three lines. A `<details>` reveals the rest with
-     no script: the summary is a real control, keyboard-operable and announced,
-     and the hidden text is in the document for a screen reader and a crawler.
-     The clamp stays on the collapsed <p>, so the open state is full height. #}
   {% if article.data.abstract %}
   <p class="publication__abstract" property="abstract">{{ article.data.abstract | inlineMarkdown | safe }}</p>
   {% endif %}
@@ -46,7 +42,7 @@
     {% if article.data.qid %}<a rel="sameAs" href="https://qlever.scholia.wiki/work/{{ article.data.qid }}" title="Scholia {{ article.data.qid }}">{% registryIcon 'scholia' %}<span class="identifier">{{ article.data.qid }}</span></a>{% endif %}
   </p>
   {% if article.data.tags.length %}
-  <ul class="tag-list" property="keywords" aria-label="Tags for {{ article.data.title }}">
+  <ul class="tag-list" property="keywords" content="{{ article.data.tags | join(', ') }}" aria-label="Tags for {{ article.data.title }}">
     {% for tag in article.data.tags %}<li><span class="tag">{{ tag }}</span></li>{% endfor %}
   </ul>
   {% endif %}

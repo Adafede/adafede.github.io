@@ -41,8 +41,8 @@ eleventyExcludeFromCollections: true
          location or startDate of its own, a given run of the course does. #}
       <span property="hasCourseInstance" typeof="CourseInstance" resource="{{ site.url }}{{ page.url }}#course-instance">
       {% if course.data.date %}<time property="startDate" datatype="xsd:date" datetime="{{ course.data.date | readableDate }}">{{ course.data.date | readableDate }}</time>{% endif %}
-      {% if course.data.venue %} · <span class="event-detail__venue" property="organizer" typeof="Organization"><span property="name">{{ course.data.venue }}</span></span>{% endif %}
-      {% if course.data.location %} · <span property="location" typeof="Place"><span property="name address">{{ course.data.location }}</span></span>{% endif %}
+      {% if course.data.venue %}{% if course.data.date %} · {% endif %}<span class="event-detail__venue" property="organizer" typeof="Organization"><span property="name">{{ course.data.venue }}</span></span>{% endif %}
+      {% if course.data.location %}{% if course.data.date or course.data.venue %} · {% endif %}<span property="location" typeof="Place"><span property="name address">{{ course.data.location }}</span></span>{% endif %}
       </span>
       {% if course.data.venue %}<span property="provider" typeof="Organization"><meta property="name" content="{{ course.data.venue }}" /></span>{% endif %}
     </p>

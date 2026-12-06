@@ -17,7 +17,7 @@ permalink: /articles.html
 
 {% if profiles.qid or profiles.orcid or profiles.scholar %}
 <section class="profiles" aria-labelledby="profiles-heading" typeof="Person"{% if profiles.qid %} about="wd:{{ profiles.qid }}"{% endif %}>
-  <h2 id="profiles-heading" class="sr-heading">Publication profiles</h2>
+  <h2 id="profiles-heading" class="visually-hidden">Publication profiles</h2>
   <ul class="profiles__list">
     {% if profiles.qid %}
     <li><strong>{% registryIcon 'scholia' %}Scholia</strong> <a href="https://qlever.scholia.wiki/author/{{ profiles.qid }}" rel="me sameAs noopener">{{ profiles.qid }}</a></li>

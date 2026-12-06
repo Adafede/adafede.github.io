@@ -30,7 +30,7 @@ eleventyExcludeFromCollections: true
   resource="{{ site.url }}{{ page.url }}#post">
   <span property="mainEntityOfPage" resource="{{ site.url }}{{ page.url }}"></span>
   <header class="post-header">
-    <h1 property="headline name" class="p-name">{{ post.data.title }}</h1>
+    <h1 property="headline name">{{ post.data.title }}</h1>
 
     <div class="post-header__meta">
       {% authorList post.data.authors, "post" %}
@@ -42,7 +42,7 @@ eleventyExcludeFromCollections: true
          reader nothing they did not already know from the icon. #}
       {% if post.data.doi %}<span><span property="identifier" typeof="PropertyValue"><meta property="propertyID" content="DOI" /><meta property="value" content="{{ post.data.doi }}" /></span><a rel="sameAs" href="https://doi.org/{{ post.data.doi }}" title="DOI {{ post.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ post.data.doi }}</span></a></span>{% endif %}
 
-      {% if post.data.pdf %}<span><a href="{{ post.data.pdf }}" rel="alternate noopener" type="application/pdf" target="_blank" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }} (opens in a new tab)</span></a></span>{% endif %}
+      {% if post.data.pdf %}<span><a href="{{ post.data.pdf }}" rel="alternate noopener" type="application/pdf" target="_blank" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }} (opens in new tab)</span></a></span>{% endif %}
     </div>
 
     {% if post.data.tags.length %}
