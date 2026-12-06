@@ -193,10 +193,7 @@ ready for analysis, visualization, or integration into other workflows.
 
 For example, to export a complete or filtered snapshot locally:
 
-```{r}
-#| label: terminal_command
-#| eval: false
-
+```sh
 uvx \
   --from \
   git+https://github.com/adafede/marimo \
@@ -212,10 +209,7 @@ uvx \
 And if you are curious where halogenated compounds appear most often, you can
 simply ask:
 
-```{r}
-#| label: xan_command
-#| eval: false
-
+```sh
 xan dedup 20260119_lotus.csv.gz \
   --select compound_inchikey,molecular_formula,taxon_name | \
   xan select compound_inchikey,molecular_formula,taxon_name | \
@@ -228,10 +222,7 @@ xan dedup 20260119_lotus.csv.gz \
   xan hist -l value -R
 ```
 
-```{r}
-#| label: xan_output
-#| eval: false
-
+```text
 Histogram for taxon_name (bars: 11, sum: 11,604, max: 10,060):
 
 Streptomyces            |   374   3.22%|■■■■                                                                                                   |

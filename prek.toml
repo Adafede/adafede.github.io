@@ -15,7 +15,7 @@ hooks = [{ id = "deptry", language = "python", additional_dependencies = ["deptr
 [[repos]]
 repo = "https://github.com/python-jsonschema/check-jsonschema"
 rev = "0.39.0"
-hooks = [{ id = "check-github-workflows" }, { id = "check-taskfile" }]
+hooks = [{ id = "check-github-workflows" }]
 
 [[repos]]
 repo = "https://github.com/asottile/pyupgrade"
@@ -96,7 +96,7 @@ hooks = [{ id = "zizmor", entry = "zizmor --fix=all .github" }]
 # documentation, not site content: reformatting it turns the em-dash list
 # separators into "---", and the linter reads code like `argv[2]` as an
 # undefined cross-reference label. Excluded here rather than in .panache.toml
-# because panache's own config schema moved between the pinned hook (v3.16) and
+# because panache's own config schema moved around the pinned hook (v3.18.0),
 # the locally installed binary, so prek's exclude regex is the stable layer.
 # Vale excludes it the same way, via its own .vale.ini section.
 [[repos]]

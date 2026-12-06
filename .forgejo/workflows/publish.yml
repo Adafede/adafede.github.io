@@ -7,22 +7,9 @@ on:
     branches: [main, master]
   release:
     types: [published]
-  workflow_dispatch: null
+  workflow_dispatch:
 
-permissions:
-  actions: write
-  checks: write
-  contents: write
-  deployments: write
-  id-token: write
-  issues: read
-  discussions: read
-  packages: write
-  pages: write
-  pull-requests: read
-  repository-projects: read
-  security-events: read
-  statuses: read
+permissions: {}
 
 jobs:
   publish:

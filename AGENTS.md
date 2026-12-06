@@ -41,9 +41,11 @@ node scripts/site/render-pdfs.mjs --dry-run         # list the PDFs that would r
 bun run check:agent-docs                            # AGENTS.md still resolves
 bun run check:agent-endpoints                       # published agent URLs still resolve
 ```
-Only `check-links.mjs`, `check-rdfa.mjs` and `check-document.mjs` take a directory
-(`process.argv.slice(2)`). `render-pdfs.mjs` takes `--dry-run`; the other
-`scripts/site/*.mjs` take no arguments.
+Only `check-links.mjs`, `check-rdfa.mjs`, `check-document.mjs`, and
+`check-agent-endpoints.mjs` accept an output directory (`process.argv.slice(2)`);
+`check-agent-endpoints.mjs` also accepts `--if-built`. `render-pdfs.mjs` takes
+`--dry-run` and `check-agent-docs.mjs` takes doc filenames; the remaining
+`scripts/site/*.mjs` validators take no arguments.
 
 Build:
 ```sh
@@ -69,23 +71,27 @@ reads `_eleventy_site/`.
 6. Commit messages are Conventional Commits (`feat:`, `fix:`, `chore(scope):`).
 
 ## Repo map
-- `eleventy.config.mjs` (~1200 lines) — all filters, collections,
-  markdown-it plugins. The hottest file; read it by line range, never whole.
-- `src/eleventy/**` — Nunjucks templates (`pages/`, `_includes/`) and `_data/*.js`.
+- `eleventy.config.mjs` (~800 lines) — filters, collections, transforms,
+  and markdown-it wiring. Read it by line range, never whole.
+- `src/eleventy/**` — Nunjucks templates (`src/eleventy/pages/`, `src/eleventy/_includes/`) and `_data/*.js`.
 - `src/eleventy/static/` — passthrough assets, including the logo set.
-- `src/lib/*.mjs` — bib, jsonFeed, prefixes and rdfaRel (all tested).
+- `src/lib/*.mjs` — pure JS helpers (`bib`, `citations`, `email`, `frontmatter`, `jsonFeed`, `markdown`, `prefixes`, `rdfaRel`).
 - `src/styles/global.css` (~2500 lines) — the whole design system as CSS custom properties.
 - `src/content/**` — GENERATED, gitignored. Never edit.
 - `scripts/site/check_rdfa_graph.py` — the RDFa graph validator (pyRdfa); reads
   `_eleventy_site/`, takes no arguments.
-- `scripts/site/*.py` — content pipeline: `migrate_posts`, `build_talkmap`,
-  `build_expertise`, `academic_cv` (runs in `cv-academic.qmd`'s python cell),
+- `scripts/site/*.py` — content pipeline: `migrate_posts`, `_frontmatter`, `optimize_images`,
+  `build_talkmap`, `build_expertise`, `academic_cv` (runs in `cv-academic.qmd`'s python cell),
   `optimize_artwork` (runs from `fetch-artwork.mjs`).
-- `scripts/site/*.mjs` — build steps + the four validators.
-- `scripts/{services,infrastructure}/*.py` — Quarto pre/post-render processors.
+- `scripts/site/*.mjs` — build steps + seven `check-*.mjs` validators (`check-agent-docs`,
+  `check-agent-endpoints`, `check-contrast`, `check-document`, `check-links`,
+  `check-no-local-paths`, `check-rdfa`).
+- `filters/*.lua` + `_extensions/cito/` — live Pandoc/Quarto Lua filters used when
+  rendering PDFs (with `cv/template.tex` and `cv/styles.lua`).
+- `scripts/{services,infrastructure,utilities}/*.py`, `scripts/{prerender,postrender}.py` —
+  legacy Quarto HTML pipeline (used only by `.forgejo/workflows/publish.yml`;
+  skipped under `PDF_ONLY=1` on GitHub).
 - `scripts/config.py`, `scripts/url_utils.py` — shared config and URL helpers.
-- `scripts/utilities/*.py` + `filters/*.lua` + `_extensions/` — legacy Quarto-era code
-  (`fix_accessibility.py` and `enforce_website_spec.py` are the live exceptions).
 - `_includes/entities/{authors,affiliations}/*.yml` — content source of truth for
   people and affiliations.
 - `_cache/*.json` — committed caches (geocode, expertise).
@@ -103,9 +109,9 @@ reads `_eleventy_site/`.
   (py313 target is deliberate — do not "fix" it, see `pyproject.toml`).
 - Tests: `pytest` with `tests/conftest.py`; behaviour-named test functions.
   Python tests are `test_*.py`, JS tests are `*.test.mjs` (not `test_*.js`).
-- The Quarto CSS design system is shared with Eleventy (`_freeze`). Edit both sides
-  of a design token or the PDF and HTML drift.
-- Every `.qmd` post has a matching record in `_includes/entities/`.
+- Eleventy HTML CSS lives in `src/styles/global.css`; the PDFs use LaTeX styling in
+  `cv/template.tex` and `posts/latex-header.tex`. `_freeze/` is unused by CSS.
+- Authors and affiliations referenced by `.qmd` posts have records in `_includes/entities/{authors,affiliations}/*.yml`.
 - Two build pipelines exist on purpose — `.github/workflows/publish.yml` runs
   `bun run build:all`, `.forgejo/workflows/publish.yml` still runs the legacy
   `uv run quarto render`. Read `README.md` "Deploy" before editing either.

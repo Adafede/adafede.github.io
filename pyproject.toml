@@ -57,16 +57,13 @@ pyrdfa3 = [
 pyyaml = [
   "yaml",
 ]
-PyYAML = [
-  "yaml",
-]
 ruamel-yaml = [
   "ruamel",
   "ruamel.yaml",
 ]
 
 [tool.deptry.per_rule_ignores]
-DEP002 = ["quarto", "circlify", "cmcrameri"]
+DEP002 = ["quarto"]
 # check_rdfa_graph.py is a validator (bun run check:rdfa-graph), never part of
 # the content build, so its parser belongs in the dev group.
 DEP004 = ["pyRdfa", "rdflib"]
@@ -77,10 +74,9 @@ testpaths = ["tests"]
 
 [tool.ruff]
 # Pin the formatter/linter target to 3.13. With `requires-python = "==3.14.*"`
-# ruff infers a future target whose formatter collapses `except (A, B):` into
-# the invalid Python 2 `except A, B:` form (SyntaxError under 3.13+), which then
-# fails the py_compile/check-ast gates. An explicit 3.13 target keeps the
-# parenthesised tuple form and makes `ruff format` a no-op on these files.
+# ruff infers a 3.14+ target (PEP 758 allows unparenthesised `except A, B:`),
+# which fails tools/checks expecting Python <=3.13 tuple syntax (`except (A, B):`).
+# An explicit 3.13 target keeps the parenthesised form cleanly.
 target-version = "py313"
 
 [tool.ty.rules]

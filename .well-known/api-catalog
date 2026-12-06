@@ -5,48 +5,45 @@
       "item": [
         {
           "href": "https://adafede.github.io/sitemap.xml",
-          "rel": "sitemap",
           "type": "application/xml"
         },
         {
           "href": "https://adafede.github.io/rss.xml",
-          "rel": "alternate",
           "type": "application/rss+xml"
         },
         {
           "href": "https://adafede.github.io/atom.xml",
-          "rel": "alternate",
           "type": "application/atom+xml"
         },
         {
           "href": "https://adafede.github.io/posts.json",
-          "rel": "alternate",
           "type": "application/feed+json"
         },
         {
+          "href": "https://adafede.github.io/.well-known/agent-skills/index.json",
+          "type": "application/json"
+        }
+      ],
+      "describedby": [
+        {
           "href": "https://adafede.github.io/llms.txt",
-          "rel": "alternate",
           "type": "text/markdown"
         },
         {
           "href": "https://adafede.github.io/llm.txt",
-          "rel": "alternate",
+          "type": "text/markdown"
+        },
+        {
+          "href": "https://adafede.github.io/llms-full.txt",
           "type": "text/markdown"
         },
         {
           "href": "https://adafede.github.io/.well-known/ai-catalog.json",
-          "rel": "ai-catalog",
           "type": "application/ai-catalog+json"
         },
         {
           "href": "https://adafede.github.io/.well-known/ard.json",
-          "rel": "ard",
           "type": "application/ai-catalog+json"
-        },
-        {
-          "href": "https://adafede.github.io/.well-known/agent-skills/index.json",
-          "rel": "alternate",
-          "type": "application/json"
         }
       ]
     }
