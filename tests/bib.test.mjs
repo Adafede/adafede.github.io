@@ -205,3 +205,59 @@ test("referenceDoi keeps parentheses and undoes HTML escaping", () => {
   assert.equal(referenceDoi(rendered), doi);
   assert.equal(referenceDoi("<p>no link</p>"), null);
 });
+
+test("renderReference falls back to n.d. when year is missing", () => {
+  const rendered = renderReference(
+    entry("@misc{k, author = {Rutz, Adriano}, title = {Working Paper}}"),
+  );
+  assert.match(rendered, /^Rutz, Adriano\. n\.d\./);
+});
+
+test("renderReference does not double trailing sentence punctuation on titles", () => {
+  const question = renderReference(
+    entry("@article{k, author = {Doe, J}, year = {2024}, title = {Why?}, journal = {J}}"),
+  );
+  const bang = renderReference(
+    entry("@article{k, author = {Doe, J}, year = {2024}, title = {Done!}, journal = {J}}"),
+  );
+  const dot = renderReference(
+    entry("@article{k, author = {Doe, J}, year = {2024}, title = {Already.}, journal = {J}}"),
+  );
+  assert.match(question, /“Why\?”/);
+  assert.doesNotMatch(question, /\?\./);
+  assert.match(bang, /“Done!”/);
+  assert.doesNotMatch(bang, /!\./);
+  assert.match(dot, /“Already\.”/);
+  assert.doesNotMatch(dot, /\.\./);
+});
+
+test("renderReference omits trailing comma on @inproceedings with empty tail and no publisher", () => {
+  const rendered = renderReference(
+    entry("@inproceedings{k, author = {Doe, J}, year = {2024}, title = {Talk}, booktitle = {Proc}}"),
+  );
+  assert.match(rendered, /<em class="csl-booktitle">Proc<\/em>\.$/);
+  assert.doesNotMatch(rendered, /,<\/em>|,<\/em> $|Proc<\/em>,$/);
+});
+
+test("parseBib handles unterminated quoted fields without corrupting the last character", () => {
+  const parsed = entry('@misc{k, title = "Unterminated}');
+  assert.equal(parsed?.fields.title, "Unterminated}");
+});
+
+test("parseBib and detex handle escaped braces and escaped quotes", () => {
+  const parsed = entry(
+    '@article{k, title = {Foo \\{Bar\\} and "Q"}, note = "Say \\"hi\\" here", year = {2024}}',
+  );
+  assert.equal(parsed?.fields.year, "2024");
+  assert.equal(detex(parsed?.fields.title), 'Foo {Bar} and "Q"');
+  assert.equal(detex('a \\{b\\} c'), "a {b} c");
+});
+
+test("formatAuthors demotes multi-word noble particles such as van der", () => {
+  const rendered = renderReference(
+    entry(
+      "@article{k, author = {van der Hooft, Justin J. J. and Rutz, Adriano}, year = {2024}, title = {T}, journal = {J}}",
+    ),
+  );
+  assert.match(rendered, /^Hooft, Justin J\. J\. van der, and Adriano Rutz\. 2024\./);
+});

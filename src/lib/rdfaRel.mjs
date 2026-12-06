@@ -25,7 +25,7 @@
 /** `rel` tokens that are schema.org properties, and so carry meaning here. */
 export const SCHEMA_REL_TOKENS = new Set(["sameAs", "url", "license"]);
 
-const A_TAG_RE = /<a\b([^>]*)>/g;
+const A_TAG_RE = /<a\b([^>]*)>/gi;
 const REL_RE = /\srel=(["'])([^"']*)\1/i;
 const PROPERTY_RE = /\sproperty=(["'])([^"']*)\1/i;
 
@@ -33,7 +33,9 @@ const PROPERTY_RE = /\sproperty=(["'])([^"']*)\1/i;
  * Add the `property` that keeps a link's `rel` tokens out of the graph.
  *
  * Links whose `rel` is made only of schema.org properties (`rel="sameAs"`)
- * are left alone: they already say exactly what they mean.
+ * are left alone: they already say exactly what they mean. Inline `<svg>`
+ * anchors are intentionally included because HTML+RDFa extracts `@rel`
+ * inside inline SVG elements too.
  */
 export function rdfaSafeRel(html) {
   return String(html).replace(A_TAG_RE, (tag, attrs) => {

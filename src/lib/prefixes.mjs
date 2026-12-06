@@ -1,7 +1,7 @@
 /**
  * RDFa prefix table.
  *
- * From _includes/prefixes.html in the Quarto project: lets posts write
+ * Maintained alongside filters/expand-prefixes.lua so posts can write
  * `about="wd:Q12345"` instead of repeating the Wikidata namespace.
  *
  * `xsd` and `article` are the additions. schema.org dates are written
@@ -67,6 +67,15 @@ const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const HTML_OPEN_TAG_RE = /<html\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i;
 const TAG_RE = /<[a-zA-Z][\w:-]*(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?>/g;
 
+const HTML_PREFIX_ATTR_RE = /\bprefix=(?:"[^"]*"|'[^']*')/i;
+const HTML_PREFIX_ATTR_WS_RE = /\s+\bprefix=(?:"[^"]*"|'[^']*')/i;
+const HEAD_SCOPE_RE = /<head\b[^>]*>([\s\S]*?)<\/head>/i;
+const HEAD_STRIP_RE = /<head\b[^>]*>[\s\S]*?<\/head>/gi;
+const META_PROPERTY_RE = /<meta\b[^>]*\bproperty=(?:"([^"]*)"|'([^']*)')/gi;
+const RDFA_ATTR_PATTERNS = RDFA_ATTRS.map(
+  (attr) => new RegExp(`\\b${attr}=(?:"([^"]*)"|'([^']*)')`, "i"),
+);
+
 function stripNonContent(html) {
   let cleaned = String(html ?? "");
   let previous;
@@ -87,7 +96,7 @@ function stripNonContent(html) {
  */
 export function pruneRdfaPrefixes(html, prefixes = PREFIXES) {
   const htmlMatch = HTML_OPEN_TAG_RE.exec(html);
-  if (!htmlMatch || !/\bprefix="[^"]*"/i.test(htmlMatch[0])) {
+  if (!htmlMatch || !HTML_PREFIX_ATTR_RE.test(htmlMatch[0])) {
     return html;
   }
 
@@ -102,21 +111,20 @@ export function pruneRdfaPrefixes(html, prefixes = PREFIXES) {
     }
   };
 
-  const headMatch = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(cleaned);
+  const headMatch = HEAD_SCOPE_RE.exec(cleaned);
   if (headMatch) {
-    for (const meta of headMatch[1].matchAll(
-      /<meta\b[^>]*\bproperty="([^"]*)"/gi,
-    )) {
-      addTerms(meta[1]);
+    for (const meta of headMatch[1].matchAll(META_PROPERTY_RE)) {
+      addTerms(meta[1] ?? meta[2] ?? "");
     }
   }
 
-  const bodyScope = cleaned.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "");
+  const bodyScope = cleaned.replace(HEAD_STRIP_RE, "");
   for (const m of bodyScope.matchAll(TAG_RE)) {
     const tag = m[0];
     if (/^<link\b/i.test(tag)) continue;
-    for (const attr of RDFA_ATTRS) {
-      const value = tag.match(new RegExp(`\\b${attr}="([^"]*)"`, "i"))?.[1];
+    for (const pattern of RDFA_ATTR_PATTERNS) {
+      const match = tag.match(pattern);
+      const value = match?.[1] ?? match?.[2];
       if (value) addTerms(value);
     }
   }
@@ -126,10 +134,10 @@ export function pruneRdfaPrefixes(html, prefixes = PREFIXES) {
   );
   const updatedHtmlTag = usedEntries.length
     ? htmlMatch[0].replace(
-        /\bprefix="[^"]*"/i,
+        HTML_PREFIX_ATTR_RE,
         `prefix="${usedEntries.map(([prefix, iri]) => `${prefix}: ${iri}`).join(" ")}"`,
       )
-    : htmlMatch[0].replace(/\s+\bprefix="[^"]*"/i, "");
+    : htmlMatch[0].replace(HTML_PREFIX_ATTR_WS_RE, "");
 
   return (
     html.slice(0, htmlMatch.index) +

@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFrontmatter, truncateAtWord } from "../../lib/frontmatter.mjs";
+import { toDate } from "../../lib/markdown.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONTENT = join(HERE, "..", "..", "content");
@@ -52,8 +53,11 @@ const subdirs = (dir) =>
     a.name.localeCompare(b.name),
   );
 
-/** Nested groups, e.g. articles/first/*.md. */
-function loadNested(dir) {
+/** Nested groups, e.g. articles/first/*.md or varia/lotus/*.md. */
+function loadNested(
+  dir,
+  { urlPrefix = `/${dir}`, singleSelfAsIndex = true } = {},
+) {
   const base = join(CONTENT, dir);
   if (!existsSync(base)) return [];
   const out = [];
@@ -64,17 +68,14 @@ function loadNested(dir) {
       const raw = readFileSync(join(base, group.name, file), "utf-8");
       const { data, body } = parseFrontmatter(raw);
       const stem = basename(file, ".md");
-      // A group holding a single file named after itself is one document, not
-      // a listing: articles/thesis/thesis.md is the doctoral thesis, which
-      // Quarto publishes at articles/thesis.html. Publishing it at
-      // articles/thesis/thesis.html would put the two builds at different URLs,
-      // and the URL is what has to stay put.
-      const only = files.length === 1 && stem === group.name;
+      // A group holding a single file named after itself can serve as a
+      // top-level document (e.g. articles/thesis/thesis.md -> /articles/thesis.html).
+      const only = singleSelfAsIndex && files.length === 1 && stem === group.name;
       out.push({
         id: only ? group.name : `${group.name}/${stem}`,
         url: only
-          ? `/articles/${group.name}.html`
-          : `/articles/${group.name}/${stem}.html`,
+          ? `${urlPrefix}/${group.name}.html`
+          : `${urlPrefix}/${group.name}/${stem}.html`,
         data,
         body,
       });
@@ -105,9 +106,15 @@ export function summaryFrom(body) {
   return truncateAtWord(text, 175);
 }
 
+function timestamp(value) {
+  if (!value) return 0;
+  const ms = toDate(value).valueOf();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
 const byPubDateDesc = (a, b) =>
-  new Date(b.data.pubDate) - new Date(a.data.pubDate);
-const byDateDesc = (a, b) => new Date(b.data.date) - new Date(a.data.date);
+  timestamp(b.data.pubDate) - timestamp(a.data.pubDate);
+const byDateDesc = (a, b) => timestamp(b.data.date) - timestamp(a.data.date);
 
 /** A dated listing collection (talks, teaching): flat directory, one page each. */
 function loadEvents(dir) {
@@ -146,21 +153,7 @@ export default function buildData() {
     // Talks and teaching each get their own page; the listing links to them.
     talks: memo(() => loadEvents("talks")),
     teaching: memo(() => loadEvents("teaching")),
-    varia: memo(() => {
-      const base = join(CONTENT, "varia");
-      if (!existsSync(base)) return [];
-      const out = [];
-      for (const group of subdirs(base)) {
-        if (!group.isDirectory()) continue;
-        for (const file of readDir(join(base, group.name))) {
-          const raw = readFileSync(join(base, group.name, file), "utf-8");
-          const { data, body } = parseFrontmatter(raw);
-          const id = `${group.name}/${basename(file, ".md")}`;
-          out.push({ id, url: `/varia/${id}.html`, data, body });
-        }
-      }
-      return out;
-    }),
+    varia: memo(() => loadNested("varia", { singleSelfAsIndex: false })),
 
     affiliations: memo(() => readJson("affiliations.json", [])),
     profiles: memo(() => readJson("profiles.json", {})),

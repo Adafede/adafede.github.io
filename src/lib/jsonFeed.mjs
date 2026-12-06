@@ -1,9 +1,8 @@
 const SITE = {
   author: "Adriano Rutz",
-  // The description is the one from _quarto.yml, which is what the published
-  // feed has always carried: an en dash and "specialising", not the em dash and
-  // spelling the Eleventy site data uses. A feed that has resolved for years
-  // should not change its description under a new generator.
+  // Keep `_quarto.yml`'s feed description verbatim (ASCII hyphen and
+  // US "specializing"), because subscribers have polled this feed string for
+  // years; the site pages themselves use British "specialising" and en dash.
   description:
     "Personal website of Adriano Rutz - Swiss Pharmaceutical Scientist specializing in metabolomics, mass spectrometry, and natural products research.",
 };
