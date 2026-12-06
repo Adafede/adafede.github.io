@@ -15,8 +15,10 @@ GPTBot
 Hae
 iaskspider
 imsb
+IRIs
 Omgili
 Omgilibot
+ORCIDs
 Pandoc
 PDFs
 RDFa
@@ -26,3 +28,4 @@ sentibot
 Timpibot
 validator
 validators
+Wikidata
