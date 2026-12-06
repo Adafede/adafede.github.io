@@ -12,7 +12,7 @@
  * fetch failed or has not run, so an offline build still produces a working
  * page rather than a broken image.
  *
- * Writes public/images/artwork/manifest.json, read by the `artwork` filter.
+ * Writes manifest.json, thumbnails.json, srcsets.json under public/images/artwork/.
  *
  * Run: node scripts/site/fetch-artwork.mjs
  */
@@ -76,8 +76,8 @@ const readManifest = (path) => {
   if (!existsSync(path)) return {};
   try {
     return JSON.parse(readFileSync(path, "utf-8"));
-  } catch {
-    return {};
+  } catch (error) {
+    throw new Error(`${path}: unreadable artwork manifest`, { cause: error });
   }
 };
 const manifest = readManifest(MANIFEST);
@@ -189,12 +189,13 @@ for (const url of urls) {
   }
 
   let name = `${stem}${extension}`;
+  let wroteTarget = false;
   try {
     // SVGs are written through byte for byte: no path-data rewriting, because
     // anything that rewrites it corrupts this artwork (see below).
     if (name.endsWith(".svg")) {
       // Nothing to do; `buffer` is already what was downloaded.
-    } else if (extension === ".png" && needsRasterThumb) {
+    } else if (needsRasterThumb) {
       const result = runOptimizeArtwork(
         ".png",
         stem,
@@ -220,6 +221,7 @@ for (const url of urls) {
       );
       if (result.status === 0) {
         name = optimizedName;
+        wroteTarget = true;
       } else if (result.status !== 2) {
         throw new Error(
           `GIF optimization failed: ${result.stderr || result.status}`,
@@ -233,8 +235,7 @@ for (const url of urls) {
         unlinkSync(cached);
     }
 
-    if (name.endsWith(".gif")) writeFileSync(join(OUT, name), buffer);
-    else if (!name.endsWith(".webp")) writeFileSync(join(OUT, name), buffer);
+    if (!wroteTarget) writeFileSync(join(OUT, name), buffer);
 
     manifest[url] = `/images/artwork/${name}`;
     fetched++;
@@ -309,6 +310,9 @@ writeFileSync(THUMBNAILS, `${JSON.stringify(thumbnails, null, 2)}\n`, "utf-8");
 console.log(
   `  artwork: ${Object.keys(manifest).length} cached (${fetched} new, ${failed} failed)`,
 );
+if (failed > 0) {
+  process.exitCode = 1;
+}
 
 /*
  * Why the SVG branch above writes the download through untouched.

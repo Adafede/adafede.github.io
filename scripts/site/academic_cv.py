@@ -12,25 +12,30 @@ from typing import Any
 
 import yaml
 
-Metadata = dict[str, Any]
+from scripts.site._frontmatter import normalize_doi, split_frontmatter
 
-_FRONTMATTER_RE = re.compile(
-    r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
-    re.DOTALL,
-)
-_DOI_PREFIX_RE = re.compile(r"^(?:https?://)?(?:dx\.)?doi\.org/", re.IGNORECASE)
+Metadata = dict[str, Any]
+_BIB_ENTRY_HEAD_RE = re.compile(r"@(\w+)\s*\{\s*([^,\s]+)")
+_NON_CITEKEY_BIB_TYPES = frozenset({"string", "preamble", "comment"})
+_YAML_CACHE: dict[Path, Metadata] = {}
+
+
+def _load_yaml_cached(path: Path) -> Metadata:
+    resolved = path.resolve()
+    if resolved not in _YAML_CACHE:
+        loaded = yaml.safe_load(resolved.read_text(encoding="utf-8"))
+        _YAML_CACHE[resolved] = loaded if isinstance(loaded, dict) else {}
+    return _YAML_CACHE[resolved]
 
 
 def _normalize_doi(value: Any) -> str:
-    return _DOI_PREFIX_RE.sub("", str(value or "").strip()).lower()
+    return (normalize_doi(value) or "").lower()
 
 
 def _root() -> Path:
     # Anchored to this file rather than the process CWD, so the script resolves
     # the same project root no matter where it is invoked from.
     candidate = Path(__file__).resolve().parents[2]
-    if (candidate / "_quarto.yml").exists() and (candidate / "talks").is_dir():
-        return candidate
     for path in (candidate, *candidate.parents):
         if (path / "_quarto.yml").exists() and (path / "talks").is_dir():
             return path
@@ -38,12 +43,8 @@ def _root() -> Path:
 
 
 def _frontmatter(path: Path) -> Metadata:
-    text = path.read_text(encoding="utf-8")
-    match = _FRONTMATTER_RE.match(text)
-    if not match:
-        return {}
-    loaded = yaml.safe_load(match.group(1))
-    return loaded if isinstance(loaded, dict) else {}
+    data, _ = split_frontmatter(path.read_text(encoding="utf-8"))
+    return data
 
 
 def _meta(value: Any) -> Any:
@@ -57,7 +58,7 @@ def _meta(value: Any) -> Any:
     if kind == "MetaString":
         return content if isinstance(content, str) else ""
     if kind == "MetaInlines":
-        return _inline_text(content if isinstance(content, list) else [])
+        return _inline(content) if isinstance(content, list) else ""
     if kind == "MetaMap":
         return (
             {key: _meta(item) for key, item in content.items()}
@@ -75,28 +76,28 @@ def _meta(value: Any) -> Any:
     return content if content is not None else ""
 
 
-def _inline_text(items: list[Any]) -> str:
-    return "".join(_inline(item) for item in items).strip()
-
-
-def _inline(item: Metadata) -> str:
-    kind, content = item.get("t"), item.get("c")
+def _inline(node: Any) -> str:
+    if isinstance(node, list):
+        return "".join(_inline(item) for item in node).strip()
+    if not isinstance(node, dict):
+        return ""
+    kind, content = node.get("t"), node.get("c")
     if kind == "Str":
         return content if isinstance(content, str) else ""
     if kind in ("Space", "SoftBreak", "LineBreak"):
         return " "
     if kind in ("Emph", "Strong", "SmallCaps", "Strikeout", "Underline"):
-        return _inline_text(content) if isinstance(content, list) else ""
+        return _inline(content) if isinstance(content, list) else ""
     if kind == "Superscript":
-        inner = _inline_text(content) if isinstance(content, list) else ""
+        inner = _inline(content) if isinstance(content, list) else ""
         return f"^{inner}^" if inner else ""
     if kind == "Subscript":
-        inner = _inline_text(content) if isinstance(content, list) else ""
+        inner = _inline(content) if isinstance(content, list) else ""
         return f"~{inner}~" if inner else ""
     if kind in ("Quoted", "Span", "Link"):
         if isinstance(content, list) and len(content) > 1:
             inner_list = content[1]
-            return _inline_text(inner_list) if isinstance(inner_list, list) else ""
+            return _inline(inner_list) if isinstance(inner_list, list) else ""
         return ""
     if kind == "Math":
         if (
@@ -124,7 +125,14 @@ def _bibliography(root: Path) -> dict[str, Metadata]:
         # Namespace entry keys per file so one Pandoc invocation can parse all
         # bibliographies without dropping entries that reuse a citekey.
         chunks.append(
-            re.sub(r"@(\w+)\s*\{\s*([^,\s]+)", rf"@\1{{f{idx}_\2", raw),
+            _BIB_ENTRY_HEAD_RE.sub(
+                lambda match, prefix=idx: (
+                    match.group(0)
+                    if match.group(1).lower() in _NON_CITEKEY_BIB_TYPES
+                    else f"@{match.group(1)}{{f{prefix}_{match.group(2)}"
+                ),
+                raw,
+            ),
         )
     if not chunks:
         return references
@@ -163,17 +171,29 @@ def _key(name: str) -> str:
 def _contribution_names(source: Path, metadata: Metadata, field: str) -> set[str]:
     names = set(metadata.get(field, []) or [])
     for relative in metadata.get("metadata-files", []) or []:
+        if not relative:
+            continue
         path = source.parent / relative
         if not path.exists():
             continue
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = _load_yaml_cached(path)
         for author in data.get("author", []) or []:
             if not isinstance(author, dict):
                 continue
+            name_obj = author.get("name") or {}
+            literal = (
+                (name_obj.get("literal") or _person_name(name_obj))
+                if isinstance(name_obj, dict)
+                else ""
+            )
+            if not literal:
+                continue
             if author.get("equal-contributor") and field == "cv-equal-contributors":
-                names.add(author.get("name", {}).get("literal", ""))
-            if author.get("correspondence") and field == "cv-corresponding-authors":
-                names.add(author.get("name", {}).get("literal", ""))
+                names.add(literal)
+            if (
+                author.get("correspondence") or author.get("corresponding")
+            ) and field == "cv-corresponding-authors":
+                names.add(literal)
     return {_key(name) for name in names if name}
 
 
@@ -190,9 +210,8 @@ def _format_authors(
         shown: list[Metadata] = authors[:3] + [{"literal": "et al."}]
         shown += [
             author
-            for author in authors
+            for author in authors[3:]
             if _key(_person_name(author)) in corresponding_authors | {final_author}
-            and author not in authors[:3]
         ]
     else:
         shown = authors
@@ -218,6 +237,7 @@ def _format_authors(
 
 
 def publication_list() -> str:
+    """Format selected academic-CV publications with contributor role markers."""
     root = _root()
     selected = _frontmatter(root / "cv-academic.qmd").get("academic-publications", [])
     references = _bibliography(root)
@@ -246,9 +266,10 @@ def publication_list() -> str:
             if isinstance(metadata["date"], date)
             else str(metadata["date"])[:4]
         )
+        escaped_title = str(title).replace("[", r"\[").replace("]", r"\]")
         entries.append(
             f"{_format_authors(authors, equal, corresponding)}. "
-            f"[{title}](https://doi.org/{doi}). "
+            f"[{escaped_title}](https://doi.org/{doi}). "
             f"*{journal}*, {year}.",
         )
 

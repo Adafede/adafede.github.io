@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /**
- * Every .html file under a directory, recursively.
+ * Every .html file under a directory, recursively in sorted order.
  *
  * Shared by the validators and the inline-CSS pass, which all walk a built site
  * the same way. Uses Dirent rather than a stat per entry so the walk costs one
@@ -10,7 +10,10 @@ import { join } from "node:path";
  */
 export function htmlFiles(dir) {
   const out = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  for (const entry of entries) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) out.push(...htmlFiles(path));
     else if (entry.name.endsWith(".html")) out.push(path);
@@ -51,7 +54,37 @@ const NAMED_ENTITIES = {
   quot: '"',
   apos: "'",
   nbsp: "\u00a0",
+  ndash: "\u2013",
+  mdash: "\u2014",
+  lsquo: "\u2018",
+  rsquo: "\u2019",
+  ldquo: "\u201c",
+  rdquo: "\u201d",
+  hellip: "\u2026",
+  middot: "\u00b7",
+  copy: "\u00a9",
+  reg: "\u00ae",
+  trade: "\u2122",
+  times: "\u00d7",
+  larr: "\u2190",
+  rarr: "\u2192",
 };
+const VOID_ELEMENTS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
 
 function safeCodePoint(cp) {
   return cp >= 1 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff)
@@ -109,8 +142,11 @@ export function htmlText(html, { separateTags = false } = {}) {
 export function firstElement(html, tagName) {
   const tag = String(tagName).toLowerCase();
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const openRe = new RegExp(`<${escaped}\\b([^>]*)>`, "i");
-  const cleaned = removeScriptAndStyle(html);
+  const openRe = new RegExp(
+    `<${escaped}\\b((?:\\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?)\\s*/?>`,
+    "i",
+  );
+  const cleaned = removeComments(removeScriptAndStyle(html));
   const match = openRe.exec(cleaned);
   if (!match) return null;
 
@@ -122,8 +158,15 @@ export function firstElement(html, tagName) {
     });
   }
 
+  if (VOID_ELEMENTS.has(tag) || match[0].endsWith("/>")) {
+    return { tagName: tag, attrs, innerHtml: "" };
+  }
+
   const start = match.index + match[0].length;
-  const tokenRe = new RegExp(`<(\\/)?${escaped}\\b[^>]*>`, "gi");
+  const tokenRe = new RegExp(
+    `<(\\/)?${escaped}\\b(?:\\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?\\s*/?>`,
+    "gi",
+  );
   tokenRe.lastIndex = start;
   let depth = 1;
   let closeIndex = -1;

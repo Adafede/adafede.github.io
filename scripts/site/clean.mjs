@@ -10,7 +10,7 @@
  *
  * Run: bun run clean   (then `bun run build:all` to rebuild)
  */
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,7 @@ const OUTPUTS = ["_site", "_eleventy_site", "public", "build"];
 let removed = 0;
 for (const dir of OUTPUTS) {
   const target = join(ROOT, dir);
+  if (!existsSync(target)) continue;
   try {
     rmSync(target, { recursive: true, force: true });
     removed++;

@@ -1,27 +1,23 @@
 /**
- * Fail if AGENTS.md names a command or a path that does not exist.
+ * Fail if AGENTS.md or README.md names a command or a path that does not exist.
  *
- * Instruction files rot silently: nobody notices a stale command until an
- * agent runs it, gets a confusing error, and guesses. This closes that loop by
- * extracting every executable reference out of the instruction file and
- * checking it against the things that actually define them:
+ * Extracts every executable reference and repo path and checks them against:
  *
- *   - `bun run <name>`  -> must be a script in package.json
- *   - `uv run <tool>`   -> must be a declared dependency or dependency group
- *   - `node <path>`     -> must exist on disk
- *   - backticked paths  -> must exist on disk, when they look like repo paths
+ *   - `bun run <name>`  -> script in package.json
+ *   - `uv run <tool>`   -> declared dependency or dependency group in pyproject.toml
+ *   - `node <path>`     -> file on disk
+ *   - backticked paths  -> file/directory on disk or gitignored generated output
  *
- * Deliberately dependency-free (node:fs only) so it can run in pre-commit and
- * in CI without a build step.
+ * Uses Node built-ins only (`node:fs`, `node:child_process`, `node:path`,
+ * `node:url`) so it runs in pre-commit and CI without external packages.
  *
  * Run: node scripts/site/check-agent-docs.mjs                       # AGENTS.md
  *      node scripts/site/check-agent-docs.mjs AGENTS.md README.md   # several
- * Exits nonzero on any mismatch, like the other validators in this directory.
  */
 import { readFileSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const targets = process.argv.slice(2);
@@ -30,6 +26,27 @@ if (!targets.length) targets.push("AGENTS.md");
 const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
 const scripts = pkg.scripts ?? {};
 const pyproject = readFileSync(join(ROOT, "pyproject.toml"), "utf-8");
+const trackedBasenames = new Set(
+  execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf-8" })
+    .split("\0")
+    .filter(Boolean)
+    .map((p) => basename(p)),
+);
+
+/** Extract declared package names from `[project].dependencies` and `[dependency-groups]`. */
+function parseDeclaredUvDeps(toml) {
+  const declared = new Set();
+  const blockRe =
+    /(?:^dependencies\s*=\s*\[([\s\S]*?)\]|^\[dependency-groups\][\s\S]*?(?=\n\[|\Z))/gm;
+  for (const block of toml.matchAll(blockRe)) {
+    for (const item of block[0].matchAll(/"([A-Za-z0-9._-]+)(?:\[[^\]]+\])?(?:[\s<>=!~;,]|")/g)) {
+      declared.add(item[1].toLowerCase());
+    }
+  }
+  return declared;
+}
+
+const declaredUvDeps = parseDeclaredUvDeps(pyproject);
 
 let failed = 0;
 for (const target of targets) failed += checkDoc(target);
@@ -45,13 +62,11 @@ function checkDoc(target) {
   }
 
   const text = readFileSync(doc, "utf-8");
-
   const problems = [];
 
   /* ---------------------------------------------------------------- bun run --- */
 
   const scriptNames = new Set();
-
   for (const match of text.matchAll(/bun run ([\w:-]+)/g)) scriptNames.add(match[1]);
   for (const name of [...scriptNames].sort()) {
     if (!(name in scripts)) {
@@ -61,24 +76,15 @@ function checkDoc(target) {
 
   /* ----------------------------------------------------------------- uv run --- */
 
-  const declared = new Set([
-    ...pyproject.matchAll(/^\s*"([A-Za-z0-9._-]+)[\s<>=]/gm),
-    ...pyproject.matchAll(/^\s*"([A-Za-z0-9._-]+)",?$/gm),
-  ].map((m) => m[1].toLowerCase()));
-
-  // `uv run --with <tool> <cmd>` installs the tool on the fly, so it resolves
-  // anywhere and needs no declaration. Only bare `uv run <tool>` has to come
-  // from the project env — a tool that is merely on the author's PATH makes the
-  // instruction work on one machine and nowhere else, which is exactly the class
-  // of drift this script exists to catch.
   const uvNames = new Set();
-  for (const match of text.matchAll(/uv run (?!--with )([a-z][\w-]*)/g)) {
+  for (const match of text.matchAll(
+    /uv run (?:-(?:q|v)\s+|--quiet\s+)*(?!--with(?:=|\s))([a-z][\w-]*)/g,
+  )) {
     uvNames.add(match[1]);
   }
   for (const name of [...uvNames].sort()) {
     if (name === "python" || name === "python3") continue;
-    const installed = declared.has(name);
-    if (!installed) {
+    if (!declaredUvDeps.has(name.toLowerCase())) {
       problems.push(
         `\`uv run ${name}\` — not a declared dependency; it only works if ` +
           `${name} happens to be on PATH. Use \`uv run --with ${name} ${name}\`.`,
@@ -88,9 +94,9 @@ function checkDoc(target) {
 
   /* ------------------------------------------------------------ node <path> --- */
 
-  // Scanned across the whole document, not just fenced blocks: `node <file>` is
-  // unambiguous wherever it appears, including in prose.
-  for (const match of text.matchAll(/node ([\w./-]+\.(?:mjs|js|json))/g)) {
+  for (const match of text.matchAll(
+    /node\s+(?:--test\s+)?([\w./-]+\.(?:mjs|js))/g,
+  )) {
     if (!existsSync(join(ROOT, match[1]))) {
       problems.push(`\`node ${match[1]}\` — no such file`);
     }
@@ -100,29 +106,50 @@ function checkDoc(target) {
 
   const IGNORED = /[<>*?|(){}]/;
   const seenPaths = new Set();
+  const missingPaths = [];
 
-  /**
-   * A path the repo intentionally does not track is not missing.
-   *
-   * `src/content/` is generated by `bun run sync:content`, `build/` by the CSS
-   * minifier, `.kb/` is gitignored scratch — all are correctly absent from a
-   * fresh clone, and AGENTS.md is right to name them. Flagging them would mean
-   * the check only passes once someone has run the build, which is the wrong
-   * default for the one check meant to run before anything else.
-   */
-  const isGenerated = (path) => {
-    const result = spawnSync("git", ["check-ignore", "-q", "--", path], { cwd: ROOT });
-    return result.status === 0;
-  };
+  for (const match of text.matchAll(/`([\w./@-]+)`/g)) {
+    const candidate = match[1];
+    if (IGNORED.test(candidate) || candidate.includes("…") || seenPaths.has(candidate))
+      continue;
+    seenPaths.add(candidate);
+    const hasSlash = candidate.includes("/");
+    if (hasSlash) {
+      if (!candidate.replace(/\/$/, "").includes("/")) continue;
+      if (!/\.[a-z0-9]{1,5}$/i.test(candidate) && !candidate.endsWith("/")) {
+        if (!existsSync(join(ROOT, candidate))) continue;
+      }
+      if (!existsSync(join(ROOT, candidate))) {
+        missingPaths.push(candidate);
+      }
+      continue;
+    }
+    const namedFile =
+      /^[A-Za-z0-9][\w.-]*\.(?:md|mjs|js|py|yml|yaml|toml|json|txt|css|njk|qmd|bib|lua|tex|csl|lock)$/i.test(
+        candidate,
+      );
+    if (!namedFile) continue;
+    if (!existsSync(join(ROOT, candidate)) && !trackedBasenames.has(candidate)) {
+      missingPaths.push(candidate);
+    }
+  }
 
-  for (const match of text.matchAll(/`([\w./@-]+\/[\w./@-]+)`/g)) {
-    const path = match[1];
-    if (IGNORED.test(path) || path.includes("…") || seenPaths.has(path)) continue;
-    seenPaths.add(path);
-    // Skip anything that is clearly not a filesystem path.
-    if (!/\.[a-z]{1,5}$/.test(path) && !path.endsWith("/")) continue;
-    if (!existsSync(join(ROOT, path)) && !isGenerated(path)) {
-      problems.push(`\`${path}\` — referenced in the map, but neither on disk nor gitignored`);
+  if (missingPaths.length > 0) {
+    const ignored = new Set();
+    const check = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
+      cwd: ROOT,
+      input: missingPaths.join("\0"),
+      encoding: "utf-8",
+    });
+    for (const p of (check.stdout ?? "").split("\0")) {
+      if (p) ignored.add(p);
+    }
+    for (const path of missingPaths) {
+      if (!ignored.has(path)) {
+        problems.push(
+          `\`${path}\` — referenced in the map, but neither on disk nor gitignored`,
+        );
+      }
     }
   }
 

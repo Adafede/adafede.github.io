@@ -56,21 +56,31 @@ def optimize_artwork(
         return False
 
     with tempfile.TemporaryDirectory() as directory:
-        png = Path(directory) / "artwork.png"
+        tmp_dir = Path(directory)
+        png = tmp_dir / "artwork.png"
+        encoded = tmp_dir / "artwork.webp"
         with Image.open(source) as image:
-            expected_format = source.suffix[1:].upper()
+            ext = source.suffix[1:].upper()
+            expected_format = "JPEG" if ext == "JPG" else ext
             if image.format != expected_format:
                 return False
             if getattr(image, "n_frames", 1) > 1:
+                return False
+            if (
+                expected_format == "WEBP"
+                and image.width <= max_size[0]
+                and image.height <= max_size[1]
+            ):
                 return False
             image.seek(0)
             frame = image.convert("RGBA")
         frame.thumbnail(max_size, Image.Resampling.LANCZOS)
         frame.save(png)
-        encode_webp(cwebp, png, target)
-    if target.stat().st_size >= source.stat().st_size:
-        target.unlink()
-        return False
+        encode_webp(cwebp, png, encoded)
+        if encoded.stat().st_size >= source.stat().st_size:
+            return False
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(encoded), str(target))
     return True
 
 

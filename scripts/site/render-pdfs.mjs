@@ -7,13 +7,15 @@
  * document opts in by carrying `format-links: [pdf]` (posts) or a `pdf` format
  * block (the CV).
  *
- * Mirrors `migrate_posts.py`'s `pdf_requested()`, so the set of PDFs and the
+ * Mirrors `migrate_posts.py`'s `pdf_available()`, so the set of PDFs and the
  * set of `pdf:` links in the Eleventy HTML never disagree.
  *
- * Run: node scripts/site/render-pdfs.mjs            (render the PDFs)
- *      node scripts/site/render-pdfs.mjs --dry-run  (list what would render)
+ * Run: node scripts/site/render-pdfs.mjs                    (render the PDFs)
+ *      node scripts/site/render-pdfs.mjs --dry-run          (list what would render)
+ *      node scripts/site/render-pdfs.mjs --require-quarto   (fail if quarto missing)
  *
- * Quarto is optional for HTML-only dev: a missing binary is a non-fatal skip.
+ * Quarto is optional for HTML-only dev unless `--require-quarto` or
+ * `REQUIRE_PDFS=1` is set.
  */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
@@ -57,6 +59,8 @@ function collectSources() {
 }
 
 const dryRun = process.argv.includes("--dry-run");
+const requireQuarto =
+  process.argv.includes("--require-quarto") || process.env.REQUIRE_PDFS === "1";
 const sources = collectSources();
 
 if (!sources.length) {
@@ -79,12 +83,12 @@ const quartoOnPath = probe.status === 0;
 
 if (!quartoOnPath) {
   const msg =
-    "quarto is not installed (no quarto on PATH). Install it to render PDFs; skipping.";
-  if (process.env.CI) {
+    "quarto is not installed (no quarto on PATH). Install it to render PDFs.";
+  if (requireQuarto) {
     console.error(`  ! ${msg}`);
-  } else {
-    console.log(`  ! ${msg}`);
+    process.exit(1);
   }
+  console.log(`  ! ${msg} Skipping.`);
   process.exit(0);
 }
 
@@ -101,13 +105,17 @@ const result = spawnSync(
   "uv",
   ["run", "quarto", "render", ...sources, "--to", "pdf"],
   {
+    cwd: ROOT,
     encoding: "utf-8",
     stdio: ["ignore", "inherit", "inherit"],
     env: { ...process.env, PDF_ONLY: "1" },
   },
 );
 
-if (result.status !== 0) {
+if (result.error) {
+  console.error(`  ! uv run quarto render --to pdf failed to start: ${result.error.message}`);
+  process.exitCode = 1;
+} else if (result.status !== 0) {
   console.error(`  ! uv run quarto render --to pdf failed (${result.status})`);
   process.exitCode = 1;
 } else {

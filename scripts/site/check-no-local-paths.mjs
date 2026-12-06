@@ -2,18 +2,9 @@
  * Fail if any tracked file contains an absolute path into a user's home
  * directory.
  *
- * These leak the author's local username, break on every other machine, and
- * usually mean a command was pasted from a shell prompt rather than written
- * for the repo. Three platforms, one rule:
- *
  *   /Users/<name>/…      macOS
- *   C:\Users\<name>\…    Windows
+ *   C:\Users\<name>\…    Windows (backslashes or forward slashes)
  *   /home/<name>/…       Linux
- *
- * Deliberately narrow, and verified to produce zero matches across the whole
- * tracked tree before it was added. `localhost`, `127.0.0.1` and
- * `example.com/home/x` are all allowed: the first two are how the dev server
- * is addressed, and the third is a URL path, not a filesystem path.
  *
  * Run: node scripts/site/check-no-local-paths.mjs
  * Exits nonzero on any hit.
@@ -26,10 +17,9 @@ import { dirname, join } from "node:path";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const PATTERNS = [
-  { name: "macOS home", re: /\/Users\/[A-Za-z0-9._-]+/g },
-  { name: "Windows home", re: /[A-Za-z]:\\+Users\\+[A-Za-z0-9._-]+/g },
-  // The lookbehind keeps a URL path like example.com/home/john/ out of scope.
-  { name: "Linux home", re: /(?<![\w.])(\/home\/[A-Za-z0-9._-]+\/)/g },
+  { name: "macOS home", re: /(?<![\w.:])(\/Users\/[A-Za-z0-9._-]+\/?)/g },
+  { name: "Windows home", re: /[A-Za-z]:(?:\\+|\/)Users(?:\\+|\/)[A-Za-z0-9._-]+/g },
+  { name: "Linux home", re: /(?<![\w.:])(\/home\/[A-Za-z0-9._-]+\/?)/g },
 ];
 
 /** `git ls-files -z` so paths with spaces survive the round trip. */
@@ -38,6 +28,7 @@ const files = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "ut
   .filter(Boolean);
 
 const findings = [];
+const unreadable = [];
 let scanned = 0;
 
 for (const file of files) {
@@ -45,15 +36,21 @@ for (const file of files) {
   let stat;
   try {
     stat = statSync(path);
-  } catch {
+  } catch (error) {
+    unreadable.push(`${file}: ${error.message}`);
     continue;
   }
-  if (!stat.isFile() || stat.size > 4_000_000) continue;
+  if (!stat.isFile()) continue;
+  if (stat.size > 4_000_000) {
+    unreadable.push(`${file}: exceeds 4 MB scan limit (${stat.size} bytes)`);
+    continue;
+  }
 
   let buffer;
   try {
     buffer = readFileSync(path);
-  } catch {
+  } catch (error) {
+    unreadable.push(`${file}: ${error.message}`);
     continue;
   }
   // A NUL in the first kilobyte means binary: lockfiles, caches, images.
@@ -66,6 +63,12 @@ for (const file of files) {
       findings.push({ file, line, kind: name, text: match[0] });
     }
   }
+}
+
+if (unreadable.length > 0) {
+  console.error(`  local paths: ${unreadable.length} tracked file(s) could not be scanned:`);
+  for (const msg of unreadable) console.error(`    - ${msg}`);
+  process.exit(1);
 }
 
 if (findings.length === 0) {

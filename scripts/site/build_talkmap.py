@@ -36,14 +36,18 @@ from __future__ import annotations
 import json
 import logging
 import math
-import re
+import sys
 from collections import Counter
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
 from typing import Any
 
-import yaml
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from scripts.site._frontmatter import split_frontmatter
 
 logger = logging.getLogger(__name__)
 
@@ -68,12 +72,6 @@ LON_MIN, LON_MAX = -11.0, 24.0
 LAT_MIN, LAT_MAX = 35.0, 56.0
 
 
-_FRONTMATTER_RE = re.compile(
-    r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
-    re.DOTALL,
-)
-
-
 def lang_attr(tag: str) -> str:
     """Return a ` lang="…"` attribute for a non-English string, or nothing."""
     return f' lang="{escape(tag)}"' if tag else ""
@@ -81,11 +79,8 @@ def lang_attr(tag: str) -> str:
 
 def parse_frontmatter(raw: str) -> dict[str, Any]:
     """Parse YAML frontmatter from a Markdown file."""
-    match = _FRONTMATTER_RE.match(raw)
-    if not match:
-        return {}
-    loaded = yaml.safe_load(match.group(1))
-    return loaded if isinstance(loaded, dict) else {}
+    data, _ = split_frontmatter(raw)
+    return data
 
 
 def city_name(location: str) -> str:
