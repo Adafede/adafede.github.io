@@ -65,9 +65,8 @@ versioning remains labor-intensive.
 
 What we really needed were entry points where people already were.
 
-<a href="https://www.wikidata.org/wiki/Q52" about="wd:Q52">Wikipedia</a> ,
-<a href="https://www.wikidata.org/wiki/Q2013" about="wd:Q2013">Wikidata</a> ,
-and
+<a href="https://www.wikidata.org/wiki/Q52" about="wd:Q52">Wikipedia</a>,
+<a href="https://www.wikidata.org/wiki/Q2013" about="wd:Q2013">Wikidata</a>, and
 <a href="https://www.wikidata.org/wiki/Q45340488" about="wd:Q45340488">Scholia</a>
 building on top of it are not dissemination platforms in the classical sense.
 They are circulatory systems. They persist because communities maintain them.
@@ -75,12 +74,10 @@ They are circulatory systems. They persist because communities maintain them.
 The
 <a href="https://www.wikidata.org/wiki/Q134520857" about="wd:Q134520857">Scholia
 Chemistry preprint</a> [@cites:Willighagen2025b] co-authored with
-<a href="https://www.wikidata.org/wiki/Q20895241" about="wd:Q20895241">Egon</a>
-,
-<a href="https://www.wikidata.org/wiki/Q43744369" about="wd:Q43744369">Denise</a>
-,
-<a href="https://www.wikidata.org/wiki/Q20895785" about="wd:Q20895785">Daniel</a>
-, and
+<a href="https://www.wikidata.org/wiki/Q20895241" about="wd:Q20895241">Egon</a>,
+<a href="https://www.wikidata.org/wiki/Q43744369" about="wd:Q43744369">Denise</a>,
+<a href="https://www.wikidata.org/wiki/Q20895785" about="wd:Q20895785">Daniel</a>,
+and
 <a href="https://www.wikidata.org/wiki/Q20980928" about="wd:Q20980928">Finn</a>
 belongs to this continuity. It does not introduce a new platform. It offers a
 lens for communities to see what they already collectively know.
@@ -114,13 +111,13 @@ These
 <a href="https://www.wikidata.org/wiki/Q15184295" about="wd:Q15184295">modules</a>
 are now available on multiple Wikipedias:
 
-- <a href="https://www.wikidata.org/wiki/Q328" about="wd:Q328">English</a> :
+- <a href="https://www.wikidata.org/wiki/Q328" about="wd:Q328">English</a>:
   [Module:P703](https://en.wikipedia.org/wiki/Module:P703)
-- <a href="https://www.wikidata.org/wiki/Q8447" about="wd:Q8447">French</a> :
+- <a href="https://www.wikidata.org/wiki/Q8447" about="wd:Q8447">French</a>:
   [Module:P703](https://fr.wikipedia.org/wiki/Module:P703)
-- <a href="https://www.wikidata.org/wiki/Q48183" about="wd:Q48183">German</a> :
+- <a href="https://www.wikidata.org/wiki/Q48183" about="wd:Q48183">German</a>:
   [Modul:P703](https://de.wikipedia.org/wiki/Modul:P703)
-- <a href="https://www.wikidata.org/wiki/Q11920" about="wd:Q11920">Italian</a> :
+- <a href="https://www.wikidata.org/wiki/Q11920" about="wd:Q11920">Italian</a>:
   [Modulo:P703](https://it.wikipedia.org/wiki/Modulo:P703)
 
 If you speak another language, feel free to copy them and increase their use.
@@ -131,7 +128,7 @@ ecosystem of dependencies, conventions, and technical debt. So the modules were
 written fully contained, independent of language-specific infrastructure. Only
 lines that need to be changed are the language-specific translations at the top
 of the module, trying to follow
-<a href="https://www.wikidata.org/wiki/Q3141064" about="wd:Q3141064">18n</a>.
+<a href="https://www.wikidata.org/wiki/Q3141064" about="wd:Q3141064">i18n</a>.
 
 These modules are not a new website or a new interface. They are simply better
 plumbing.

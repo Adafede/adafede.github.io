@@ -4,7 +4,6 @@ title: "Untargeted Chemical and Sensory Characterization of *Swertia chirayita*:
 venue: 69th International Congress and Annual Meeting of the Society for
   Medicinal Plant and Natural Product Research
 date: 2021-09-08
-# location: online
 categories:
   - Poster
 metadata-files:

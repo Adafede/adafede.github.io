@@ -3,7 +3,6 @@ title: Taxonomically Informed Scoring Enhances Confidence in Natural Products
   Annotation
 venue: 1st GNPS user meeting
 date: 2020-08-01
-# location: online
 categories:
   - Talk
 metadata-files:

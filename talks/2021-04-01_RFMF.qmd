@@ -2,7 +2,6 @@
 title: LOTUS, a Wikidata hosted open naturaL prOducTs occUrrences databaSe
 venue: 2nd RFMF Junior Webinar Series
 date: 2021-04-01
-# location: online
 categories:
   - Talk
 metadata-files:

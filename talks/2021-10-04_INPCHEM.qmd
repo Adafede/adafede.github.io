@@ -3,7 +3,6 @@ title: "The LOTUS Initiative for Open Natural Products Research: Knowledge
   Management through Wikidata"
 venue: i-npchem inaugural e-meeting
 date: 2021-10-04
-# location: online
 categories:
   - Talk
 metadata-files:

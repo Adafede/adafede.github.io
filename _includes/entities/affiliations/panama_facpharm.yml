@@ -1,7 +1,6 @@
 ---
 affiliations:
   - id: panama_facpharm
-    number: 4
     name: University of Panama
     department:
       - Center for Pharmacognostic Research and Panamanian Flora
