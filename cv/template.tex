@@ -10,7 +10,11 @@
 \usepackage{hyperref}
 \usepackage{bookmark}
 
+$if(cvcolor)$
 \definecolor{accent}{HTML}{$cvcolor$}
+$else$
+\definecolor{accent}{HTML}{172F40}
+$endif$
 \definecolor{ink}{HTML}{172F40}
 \definecolor{muted}{HTML}{526878}
 \definecolor{rule}{HTML}{D7E1E6}
@@ -20,10 +24,9 @@
   colorlinks=true,
   allcolors=accent,
   pdftitle={$if(title)$$title$$else$Curriculum Vit\ae$endif$},
-  pdfauthor={Adriano Rutz},
+  pdfauthor={$if(cvauthor)$$cvauthor$$else$Adriano Rutz$endif$},
   pdfsubject={Curriculum Vitae — pharmaceutical scientist, metabolomics and mass spectrometry},
   pdfkeywords={metabolomics, mass spectrometry, natural products, open science},
-  pdfusetitle,
   bookmarksnumbered=true,
   bookmarksopen=true,
   bookmarksopenlevel=1,
@@ -49,7 +52,7 @@
 \setlength{\descriptionindent}{0.8cm}
 \pagestyle{fancy}
 \fancyhf{}
-\fancyfoot[L]{\scriptsize\textcolor{muted}{\href{$if(cvcontact.website)$$cvcontact.website$$endif$}{$if(cvcontact.website)$$cvcontact.website$$endif$}\quad\textcolor{rule}{|}\quad\href{mailto:$cvcontact.email$}{$cvcontact.email$}}}
+\fancyfoot[L]{\scriptsize\textcolor{muted}{$if(cvcontact.website)$\href{$cvcontact.website$}{$cvcontact.website$}$endif$$if(cvcontact.website)$$if(cvcontact.email)$\quad\textcolor{rule}{|}\quad$endif$$endif$$if(cvcontact.email)$\href{mailto:$cvcontact.email$}{$cvcontact.email$}$endif$}}
 \fancyfoot[R]{\scriptsize\textcolor{muted}{\thepage}}
 \renewcommand{\headrulewidth}{0pt}
 \renewcommand{\footrulewidth}{0.35pt}
@@ -98,7 +101,7 @@ $endfor$
 \vspace{1pt}
 \noindent{\footnotesize\color{muted}%
   $if(cvcontact.phone)$$cvcontact.phone$\hspace{0.7em}\textcolor{rule}{|}\hspace{0.7em}$endif$%
-  \href{mailto:$cvcontact.email$}{$cvcontact.email$}%
+  $if(cvcontact.email)$\href{mailto:$cvcontact.email$}{$cvcontact.email$}$endif$%
   $if(cvcontact.location)$\hspace{0.7em}\textcolor{rule}{|}\hspace{0.7em}$cvcontact.location$$endif$%
 }\par
 \vspace{3pt}

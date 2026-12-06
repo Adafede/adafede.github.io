@@ -1,8 +1,4 @@
-"""Convert RSS feed to JSON Feed format.
-
-Converts an RSS XML feed to JSON Feed format with additional metadata
-and modification tracking. Uses infrastructure layer for logging.
-"""
+"""Convert RSS feed to JSON Feed format."""
 
 from __future__ import annotations
 
@@ -53,6 +49,7 @@ def get_element_text(
     tag_name: str,
     namespace: str | None = None,
 ) -> str | None:
+    """Return stripped text content of a child XML element, or None."""
     if namespace:
         element = parent.find(f"{{{namespace}}}{tag_name}")
     else:
@@ -67,6 +64,7 @@ def create_author_info(
     author_name: str,
     include_orcid: bool = True,
 ) -> dict[str, object] | None:
+    """Build a JSON Feed author object with known profile/ORCID metadata."""
     if not author_name or author_name not in AUTHOR_MAPPINGS:
         return {"name": author_name} if author_name else None
 
@@ -83,6 +81,7 @@ def create_author_info(
 
 
 def extract_author_info(channel: XmlElement) -> dict[str, object] | None:
+    """Extract channel or first-item creator metadata from an RSS channel."""
     # Try channel first, then first item
     author_name = (
         get_element_text(channel, "creator", "http://purl.org/dc/elements/1.1/") or None
@@ -185,6 +184,7 @@ def extract_item_data(
     item: XmlElement,
     base_url: str | None = None,
 ) -> dict[str, object]:
+    """Extract a single JSON Feed 1.1 item object from an RSS `<item>` element."""
     item_data: dict[str, object] = {}
 
     # Basic item fields
@@ -199,8 +199,9 @@ def extract_item_data(
         if value:
             item_data[json_field] = value
 
-    # Handle description and extract summary
+    # Parse description HTML once for summary, preview image, and references
     description = get_element_text(item, "description")
+    soup: BeautifulSoup | None = None
     if description:
         item_data["content_html"] = description
         soup = BeautifulSoup(description, "html.parser")
@@ -208,7 +209,6 @@ def extract_item_data(
         if first_paragraph:
             item_data["summary"] = first_paragraph.get_text().strip()
 
-        # Extract image from content
         first_img = soup.find("img")
         if first_img and first_img.get("src"):
             src = str(first_img.get("src") or "")
@@ -222,25 +222,21 @@ def extract_item_data(
     if pubdate:
         try:
             dt = parsedate_to_datetime(pubdate)
-            iso_date = dt.isoformat()
-            item_data["date_published"] = iso_date
+            item_data["date_published"] = dt.isoformat()
         except (ValueError, TypeError):
             item_data["date_published"] = pubdate
 
-    # Get .qmd file modification time for this item
+    # Get .qmd file modification time; omit date_modified when unavailable
     item_url = item_data.get("url")
     qmd_mod_time = get_qmd_modification_time(
         str(item_url) if item_url else None,
         base_url,
     )
-
     if qmd_mod_time:
         item_data["date_modified"] = qmd_mod_time
-    else:
+    elif pubdate:
         try:
-            dt = parsedate_to_datetime(pubdate or "")
-            iso_date = dt.isoformat()
-            item_data["date_modified"] = iso_date
+            item_data["date_modified"] = parsedate_to_datetime(pubdate).isoformat()
         except (ValueError, TypeError):
             item_data["date_modified"] = pubdate
 
@@ -258,25 +254,26 @@ def extract_item_data(
         if author_info:
             item_data["authors"] = [author_info]
 
-    # Handle item references (need to parse description again for this)
-    if description:
-        soup = BeautifulSoup(description, "html.parser")
+    # Extract bibliographic references from parsed description HTML
+    if soup is not None:
         refs_div = soup.find("div", class_="references")
         references: list[dict[str, object]] = []
         if refs_div:
             entries = refs_div.find_all("div", class_="csl-entry")
             for entry in entries:
                 ref: dict[str, object] = {}
-                link = entry.find("a", href=True)
-                if link:
+                for link in entry.find_all("a", href=True):
                     url = str(link.get("href") or "")
-                    if url.startswith(("http://dx.doi.org/", "https://doi.org/")):
-                        doi = url.split("doi.org/")[-1]
-                        ref["url"] = url.replace(
-                            "http://dx.doi.org/",
-                            "https://doi.org/",
-                        )
+                    doi_match = re.match(
+                        r"^https?://(?:dx\.)?doi\.org/(.+)$",
+                        url,
+                        re.IGNORECASE,
+                    )
+                    if doi_match:
+                        doi = doi_match.group(1)
+                        ref["url"] = f"https://doi.org/{doi}"
                         ref["doi"] = doi
+                        break
                 # Find all cito annotations (may be space-separated in one span)
                 cito_spans = entry.find_all("span", class_="cito")
                 cito_relations: list[str] = []
@@ -304,19 +301,6 @@ def convert_rss_to_json_feed(rss_path: str | Path, json_feed_path: str | Path) -
     if not os.path.isfile(rss_path):
         logger.warning("RSS file not found at %s", rss_path)
         return
-
-    # Known top-level JSON Feed fields; metadata keys outside this set are
-    # silently dropped to keep the output spec-compliant.
-    _json_feed_keys = {
-        "version",
-        "title",
-        "description",
-        "home_page_url",
-        "feed_url",
-        "language",
-        "items",
-        "authors",
-    }
 
     try:
         parser = XmlParser.new_parser(remove_blank_text=True)
@@ -390,12 +374,12 @@ def convert_rss_to_json_feed(rss_path: str | Path, json_feed_path: str | Path) -
                                     authors_list.append(obj)
                             elif isinstance(a_raw, str):
                                 authors_list.append({"name": a_raw})
-        except (OSError, AttributeError):
+        except (OSError, AttributeError) as e:
+            logger.warning("Could not load authors from _quarto.yml: %s", e)
             authors_list = []
 
         for key, value in metadata.items():
-            if key in _json_feed_keys:
-                json_feed[key] = value
+            json_feed[key] = value
         if authors_list:
             json_feed["authors"] = authors_list
         else:

@@ -4,7 +4,6 @@
 -- This library is free software; you can redistribute it and/or modify it
 -- under the terms of the MIT license. See LICENSE for details.
 
-local _version = '1.1.0'
 local properties_and_aliases = {
   agreesWith = {
     'agreeWith',
@@ -199,18 +198,23 @@ local function store_cito (cito_cites, prop, cite_id)
   table.insert(cito_cites[prop], cite_id)
 end
 
+local function escape_lua_pattern (s)
+  return s:gsub('[%(%)%.%%%+%-%*%?%[%]%^%$]', '%%%1')
+end
+
 --- Returns a Cite filter function which extracts CiTO information and
 --- add it to the given collection table.
 local function extract_cito (cito_cites)
   return function (cite)
-    local placeholder = cite.content
     for _, citation in pairs(cite.citations) do
       local cito_prop, cite_id = split_cito_from_id(citation.id)
       store_cito(cito_cites, cito_prop, cite_id)
+      local escaped_id = escape_lua_pattern(citation.id)
+      local escaped_cite_id = cite_id:gsub('%%', '%%%%')
       cite.content = cite.content:walk {
         -- replace in placeholder
         Str = function (str)
-          return str.text:gsub(citation.id, cite_id)
+          return str.text:gsub(escaped_id, escaped_cite_id)
         end
       }
       citation.id = cite_id

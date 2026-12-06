@@ -3,6 +3,8 @@
 Runs after Quarto renders the site to inject semantic annotations.
 """
 
+from __future__ import annotations
+
 import os
 import sys
 from collections.abc import Iterable, Mapping
@@ -78,15 +80,13 @@ def process_posts(
         logger.warning("No post QMD files found - skipping post processing")
         return 0
 
-    # Parse CiTO annotations from all posts
-    logger.info("Parsing CiTO annotations from posts")
-    all_citations = [cito_service.parse_citations_from_qmd(qmd) for qmd in post_qmds]
-    citation_properties = cito_service.merge_citations(all_citations)
-    logger.info(f"Merged CiTO annotations for {len(citation_properties)} citations")
-
-    # Inject annotations into HTML files
-    logger.info("Injecting annotations into HTML files")
+    # Parse per-post CiTO annotations and inject each post's own annotations
+    # into its HTML rather than merging across unrelated posts.
+    all_citations: list[dict[str, set[str]]] = []
     for qmd_file in post_qmds:
+        post_citations = cito_service.parse_citations_from_qmd(qmd_file)
+        all_citations.append(post_citations)
+
         base_name = qmd_file.stem
         html_file = SITE_DIR / "posts" / f"{base_name}.html"
 
@@ -95,8 +95,8 @@ def process_posts(
             continue
 
         try:
-            # Inject CiTO annotations
-            _ = cito_service.inject_into_html(html_file, citation_properties)
+            # Inject CiTO annotations scoped to this post
+            _ = cito_service.inject_into_html(html_file, post_citations)
 
             # Inject ROR affiliations
             _ = ror_service.inject_into_html(qmd_file, html_file)
@@ -107,6 +107,9 @@ def process_posts(
         except Exception:
             failures += 1
             logger.exception(f"Failed to inject annotations for {qmd_file.name}")
+
+    citation_properties = cito_service.merge_citations(all_citations)
+    logger.info(f"Merged CiTO annotations for {len(citation_properties)} citations")
 
     # Process RSS and feeds
     failures += process_rss_and_feeds(post_qmds, citation_properties, yaml_loader)
@@ -165,9 +168,7 @@ def postrender() -> None:
         logger.info("PDF_ONLY set — skipping HTML post-render processing.")
         return
 
-    logger.info("=" * 80)
     logger.info("Starting post-render processing")
-    logger.info("=" * 80)
 
     try:
         # Initialize infrastructure
@@ -178,13 +179,13 @@ def postrender() -> None:
         # Initialize services
         cito_service = CitoService(fs, html_processor)
         author_service = AuthorService(fs, html_processor, yaml_loader)
-        ror_service = RorService(fs, html_processor, yaml_loader)
+        ror_service = RorService(html_processor, yaml_loader)
 
         failures = 0
 
         # Step 1: Run Pandoc conversion for PDFs
         logger.info("Step 1: Running Pandoc conversions")
-        run_pandoc_for_all_qmds()
+        failures += run_pandoc_for_all_qmds()
 
         # Step 2: Process articles, talks, and teaching
         logger.info("Step 2: Processing articles, talks, and teaching")
@@ -203,19 +204,25 @@ def postrender() -> None:
         # Step 4: Fix accessibility issues
         logger.info("Step 4: Fixing accessibility issues")
         html_files = list(SITE_DIR.glob("**/*.html"))
-        fix_accessibility(html_files)
+        try:
+            fix_accessibility(html_files)
+        except Exception:
+            failures += 1
+            logger.exception("Failed to fix accessibility issues")
 
         # Step 5: Enforce baseline website-spec metadata/discovery tags
         logger.info("Step 5: Enforcing website-spec metadata")
-        enforce_website_spec(html_files, site_url="https://adafede.github.io")
+        try:
+            enforce_website_spec(html_files, site_url="https://adafede.github.io")
+        except Exception:
+            failures += 1
+            logger.exception("Failed to enforce website-spec metadata")
 
         if failures:
             logger.error("Post-render finished with %s error(s)", failures)
             sys.exit(1)
 
-        logger.info("=" * 80)
         logger.info("Post-render processing completed successfully")
-        logger.info("=" * 80)
 
     except Exception:
         logger.exception("Post-render failed")

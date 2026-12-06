@@ -1,5 +1,7 @@
 """CiTO (Citation Typing Ontology) service for parsing and injection."""
 
+from __future__ import annotations
+
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping

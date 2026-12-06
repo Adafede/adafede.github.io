@@ -1,11 +1,12 @@
 """ROR (Research Organization Registry) service for affiliation linking."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 from bs4 import BeautifulSoup
 
 from scripts.infrastructure import (
-    FileSystem,
     HtmlProcessor,
     YamlLoader,
     get_logger,
@@ -31,18 +32,15 @@ class RorService:
 
     def __init__(
         self,
-        filesystem: FileSystem,
         html_processor: HtmlProcessor,
         yaml_loader: YamlLoader,
     ) -> None:
         """Initialize ROR service.
 
         Args:
-            filesystem: FileSystem instance
             html_processor: HtmlProcessor instance
             yaml_loader: YamlLoader instance
         """
-        self.fs: FileSystem = filesystem
         self.html: HtmlProcessor = html_processor
         self.yaml: YamlLoader = yaml_loader
 
@@ -166,7 +164,7 @@ class RorService:
         if enriched_count > 0:
             self.html.save_to_path(soup, html_path)
             logger.info(
-                f"✓ Injected ROR links for {enriched_count} affiliation(s) in {html_path.name}",
+                f"Injected ROR links for {enriched_count} affiliation(s) in {html_path.name}",
             )
 
         return enriched_count
@@ -195,14 +193,11 @@ class RorService:
                 affiliation_elements.append(p)
 
         for aff_elem in affiliation_elements:
-            # Skip if already has ROR link
-            existing_link = aff_elem.find(
+            existing_ror = aff_elem.find(
                 "a",
                 class_="uri",
                 href=lambda href: url_has_host(href, "ror.org"),
             )
-            if existing_link:
-                continue
 
             # Get affiliation text
             aff_text = aff_elem.get_text().strip()
@@ -211,9 +206,9 @@ class RorService:
             aff_data = self._find_affiliation_data(aff_text, aff_dict)
 
             if aff_data:
-                # Add ROR link
+                # Add ROR link when absent
                 ror_url = aff_data.get("ror")
-                if ror_url:
+                if ror_url and not existing_ror:
                     self._add_ror_link(soup, aff_elem, ror_url)
                     enriched_count += 1
 

@@ -6,7 +6,6 @@ Adds missing head tags so generated pages meet modern baseline expectations.
 from __future__ import annotations
 
 import json
-from datetime import date
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
@@ -176,7 +175,7 @@ def _route_from_html(html_file: Path, site_dir: Path) -> str:
     if rel_path == "index.html":
         return "/"
     if rel_path.endswith("/index.html"):
-        return f"/{rel_path[:-10]}/"
+        return f"/{rel_path.removesuffix('/index.html')}/"
     return f"/{rel_path}"
 
 
@@ -211,9 +210,6 @@ def _inject_jsonld(
     route: str,
     title: str,
     description: str,
-    author_name: str | None = None,
-    date_published: date | None = None,
-    date_modified: date | None = None,
 ) -> bool:
     """Create or update a JSON-LD structured data tag and return whether it changed."""
     payload = {
@@ -228,15 +224,8 @@ def _inject_jsonld(
     if route != "/":
         payload["isPartOf"] = {"@type": "WebSite", "url": site_url.rstrip("/") + "/"}
 
-    # Add author and dates for article pages
     if route.startswith(("/posts/", "/articles/")):
         payload["@type"] = "Article"
-        if author_name:
-            payload["author"] = {"@type": "Person", "name": author_name}
-        if date_published:
-            payload["datePublished"] = date_published.isoformat()
-        if date_modified:
-            payload["dateModified"] = date_modified.isoformat()
 
     script_id = "website-spec-jsonld"
     node = soup.find("script", attrs={"id": script_id})
@@ -351,10 +340,8 @@ def _ensure_head_basics(soup, *, site_url: str, route: str) -> bool:
     og_type = "article" if route.startswith(("/posts/", "/articles/")) else "website"
     og_image_node = _meta_matching(metas, "property", "og:image", {})
     og_image = (
-        og_image_node.get("content", "").strip()
-        if og_image_node
-        else f"{site_url.rstrip('/')}/images/favicon/favicon.ico"
-    )
+        (og_image_node.get("content", "") or "").strip() if og_image_node else ""
+    ) or f"{site_url.rstrip('/')}/images/favicon/favicon.ico"
 
     changed |= _upsert_meta(
         soup,
@@ -454,9 +441,15 @@ def _ensure_analytics_pixel(soup: BeautifulSoup, *, hostname: str, route: str) -
             changed = True
 
     for noscript in list(soup.find_all("noscript")):
-        if "noscript.gif" in str(noscript):
-            noscript.decompose()
-            changed = True
+        img = noscript.find("img", src=True)
+        if img is not None:
+            parsed = urlparse(str(img.get("src", "")))
+            host = (parsed.hostname or "").lower()
+            if host == "simpleanalyticscdn.com" or host.endswith(
+                ".simpleanalyticscdn.com",
+            ):
+                noscript.decompose()
+                changed = True
 
     encoded_path = quote(route, safe="")
     pixel_src = (
@@ -520,15 +513,17 @@ def enforce_website_spec(
     fixed_count = 0
     changed_count = 0
 
-    resolved_site_dir = site_dir
     for html_file in html_files:
-        if resolved_site_dir is None:
-            resolved_site_dir = html_file.parent
-            while (
-                resolved_site_dir.name != "_site"
-                and resolved_site_dir.parent != resolved_site_dir
-            ):
-                resolved_site_dir = resolved_site_dir.parent
+        file_site_dir = site_dir
+        if file_site_dir is None:
+            candidate = html_file.parent
+            while candidate.name != "_site" and candidate.parent != candidate:
+                candidate = candidate.parent
+            if candidate.name != "_site":
+                raise ValueError(
+                    f"Cannot determine site_dir for {html_file}; pass site_dir explicitly",
+                )
+            file_site_dir = candidate
 
         content = html_file.read_text(encoding="utf-8")
 
@@ -536,7 +531,7 @@ def enforce_website_spec(
         if not soup.head:
             continue
 
-        route = _route_from_html(html_file, resolved_site_dir)
+        route = _route_from_html(html_file, file_site_dir)
         changed = _ensure_head_basics(soup, site_url=site_url, route=route)
         changed |= _ensure_analytics_pixel(
             soup,

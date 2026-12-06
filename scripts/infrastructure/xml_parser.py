@@ -16,7 +16,13 @@ class ParsedTree(Protocol):
 
 
 class ElementTreeInstance(Protocol):
-    def write(self, path: str, **kwargs: object) -> None: ...
+    def write(
+        self,
+        path: str,
+        pretty_print: bool = ...,
+        encoding: str = ...,
+        xml_declaration: bool = ...,
+    ) -> None: ...
 
 
 class ElementTreeClass(Protocol):
@@ -24,9 +30,14 @@ class ElementTreeClass(Protocol):
 
 
 class EtreeModule(Protocol):
-    def fromstring(self, content: bytes | str) -> object: ...
     def parse(self, source: object, parser: object = ...) -> ParsedTree: ...
-    def XMLParser(self, *args: object, **kwargs: object) -> object: ...
+    def XMLParser(
+        self,
+        *,
+        recover: bool = ...,
+        resolve_entities: bool = ...,
+        remove_blank_text: bool = ...,
+    ) -> object: ...
     def CDATA(self, content: str) -> object: ...
 
     ElementTree: ElementTreeClass
@@ -58,24 +69,19 @@ class XmlParser:
     ParseError: type[Exception] = _etree.XMLSyntaxError
 
     @staticmethod
-    def fromstring(content: bytes | str) -> XmlElement:
-        """Parse XML bytes/str into a typed element."""
-        return cast(XmlElement, _etree.fromstring(content))
-
-    @staticmethod
     def parse(source: object, parser: object | None = None) -> XmlElement:
-        """Parse an XML document from a file-like object."""
+        """Parse an XML document from a file path or file-like object."""
         if parser is None:
             return cast(XmlElement, _etree.parse(source).getroot())
         return cast(XmlElement, _etree.parse(source, parser=parser).getroot())
 
     @staticmethod
     def new_parser(
-        recover: bool = True,
+        recover: bool = False,
         resolve_entities: bool = False,
         remove_blank_text: bool = False,
     ) -> object:
-        """Create a lenient lxml XMLParser instance."""
+        """Create an lxml XMLParser instance."""
         return _etree.XMLParser(
             recover=recover,
             resolve_entities=resolve_entities,

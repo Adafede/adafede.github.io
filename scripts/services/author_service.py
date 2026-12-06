@@ -1,5 +1,7 @@
 """Author service for ORCID and Scholia link injection."""
 
+from __future__ import annotations
+
 import re
 from pathlib import Path
 
@@ -195,7 +197,7 @@ class AuthorService:
         if enriched_count > 0:
             self.html.save_to_path(soup, html_path)
             logger.info(
-                f"✓ Injected author links for {enriched_count} author(s) in {html_path.name}",
+                f"Injected author links for {enriched_count} author(s) in {html_path.name}",
             )
 
         return enriched_count
@@ -239,18 +241,15 @@ class AuthorService:
         return enriched_count
 
     def _find_author_elements(self, soup: BeautifulSoup) -> list[Tag]:
-        """Find author-related elements in HTML.
-
-        Args:
-            soup: BeautifulSoup object
-
-        Returns:
-            List of author elements
-        """
-        author_elements = []
-        author_elements.extend(soup.find_all(class_="author"))
-        author_elements.extend(soup.find_all(class_="quarto-title-author-name"))
-        author_elements.extend(soup.find_all(class_="author-meta"))
+        """Find unique author-related elements in document order."""
+        seen: set[int] = set()
+        author_elements: list[Tag] = []
+        for cls in ("author", "quarto-title-author-name", "author-meta"):
+            for elem in soup.find_all(class_=cls):
+                elem_id = id(elem)
+                if elem_id not in seen:
+                    seen.add(elem_id)
+                    author_elements.append(elem)
         return author_elements
 
     def _find_author_data(
@@ -294,50 +293,62 @@ class AuthorService:
         element,
         orcid: str,
     ) -> bool:
-        """Inject ORCID icon into element.
-
-        Args:
-            soup: BeautifulSoup object
-            element: Element to inject into
-            orcid: ORCID identifier
-
-        Returns:
-            True if injected, False otherwise
-        """
-        # Remove existing ORCID icons
-        self._remove_existing_orcid_icons(element)
-
-        # Check if there's already an ORCID link
+        """Inject ORCID icon into element; returns False if already up to date."""
         existing_link = element.find(
             "a",
             href=lambda href: url_has_host(href, "orcid.org"),
         )
+
+        expected_url = f"https://orcid.org/{orcid}"
+        if existing_link is not None:
+            raw_classes = existing_link.get("class") or []
+            classes = (
+                raw_classes.split()
+                if isinstance(raw_classes, str)
+                else [str(c) for c in raw_classes]
+            )
+            img = existing_link.find("img")
+            if (
+                existing_link.get("href") == expected_url
+                and "orcid-link" in classes
+                and img is not None
+                and img.get("src") == self.ORCID_SVG_URL
+            ):
+                return False
+
+        self._remove_existing_orcid_icons(element)
 
         orcid_img = (
             f'<img src="{self.ORCID_SVG_URL}" alt="ORCID" '
             f'style="height:1em; vertical-align:middle; margin-left:0.25em;" />'
         )
 
-        if existing_link:
-            # Normalize existing link
+        if existing_link is not None:
+            raw_classes = existing_link.get("class") or []
+            classes = (
+                raw_classes.split()
+                if isinstance(raw_classes, str)
+                else [str(c) for c in raw_classes]
+            )
+            if "orcid-link" not in classes:
+                classes.append("orcid-link")
             existing_link.clear()
             existing_link.append(BeautifulSoup(orcid_img, "html.parser"))
-            existing_link["class"] = (existing_link.get("class") or []) + ["orcid-link"]
+            existing_link["class"] = classes
             existing_link["target"] = "_blank"
             existing_link["rel"] = "noopener noreferrer"
             existing_link["title"] = f"ORCID: {orcid}"
-            existing_link["href"] = f"https://orcid.org/{orcid}"
+            existing_link["href"] = expected_url
             return True
 
         # Create new ORCID link
-        orcid_url = f"https://orcid.org/{orcid}"
         orcid_attrs: dict[str, str] = {
             "class": "orcid-link",
             "target": "_blank",
             "rel": "noopener noreferrer",
             "title": f"ORCID: {orcid}",
         }
-        orcid_link = soup.new_tag("a", href=orcid_url, attrs=orcid_attrs)
+        orcid_link = soup.new_tag("a", href=expected_url, attrs=orcid_attrs)
         _ = orcid_link.append(BeautifulSoup(orcid_img, "html.parser"))
         element.append(" ")
         element.append(orcid_link)

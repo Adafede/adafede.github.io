@@ -3,7 +3,6 @@
 -- This library is free software; you can redistribute it and/or modify it
 -- under the terms of the MIT license. See LICENSE for details.
 
-local _version = '1.0.0'
 local properties_and_aliases = {
   agreesWith = {
     'agreeWith',
@@ -127,12 +126,15 @@ local function split_cito_from_id (citation_id)
     end
 
     if id_started then
-      table.insert(split_citation_id, 1, part)
+      table.insert(split_citation_id, part)
     end
   end
 
   if next(split_citation_id) == nil then
     table.insert(split_citation_id, table.remove(cito_props))
+  end
+  if next(cito_props) == nil then
+    table.insert(cito_props, default_cito_property)
   end
 
   return cito_props, table.concat(split_citation_id, ':')

@@ -295,3 +295,22 @@ def test_strips_legacy_simpleanalytics_script_and_noscript_pixel(tmp_path: Path)
         'src="https://queue.simpleanalyticscdn.com/noscript.gif'
         '?hostname=adafede.codeberg.page&amp;path=%2Fabout.html"' in raw
     )
+
+
+def test_route_from_html_resolves_nested_index_without_off_by_one(tmp_path: Path):
+    from scripts.utilities.enforce_website_spec import _route_from_html
+
+    site = tmp_path / "_site"
+    assert _route_from_html(site / "posts" / "index.html", site) == "/posts/"
+
+
+def test_enforce_website_spec_requires_site_dir_when_outside_underscore_site(
+    tmp_path: Path,
+):
+    import pytest
+
+    html_file = tmp_path / "orphan.html"
+    _ = html_file.write_text(SAMPLE_HTML, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="site_dir"):
+        enforce_website_spec([html_file], site_url="https://adafede.github.io")

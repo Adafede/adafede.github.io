@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from datetime import date
 from pathlib import Path
 from typing import override
 
@@ -43,7 +44,12 @@ class MetadataService:
         match = self.YAML_FRONTMATTER_PATTERN.match(content)
         if match:
             front_matter, body = match.groups()
-            data = yaml.safe_load(front_matter) or {}
+            loaded = yaml.safe_load(front_matter)
+            data: dict[str, object] = (
+                {str(k): v for k, v in loaded.items()}
+                if isinstance(loaded, dict)
+                else {}
+            )
         else:
             data = {}
             body = content
@@ -57,8 +63,7 @@ class MetadataService:
         # YAML parses dates as datetime.date objects, need to normalize for comparison
         if isinstance(current_date, str):
             should_update = current_date != date_str
-        elif current_date is not None and hasattr(current_date, "isoformat"):
-            # datetime.date-like object
+        elif isinstance(current_date, date):
             should_update = current_date.isoformat() != date_str
         else:
             should_update = True

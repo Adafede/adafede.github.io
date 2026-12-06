@@ -1,9 +1,6 @@
-"""
-DOI injector for RSS feeds.
+"""DOI injector for RSS feeds."""
 
-Extracts DOIs from QMD file metadata and injects them into corresponding
-RSS feed items. Uses the refactored infrastructure layer.
-"""
+from __future__ import annotations
 
 import sys
 from collections.abc import Sequence

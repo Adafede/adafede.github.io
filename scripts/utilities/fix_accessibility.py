@@ -1,8 +1,6 @@
-"""
-Accessibility fixer for HTML files.
+"""Accessibility fixer for HTML files."""
 
-Fixes common WAVE accessibility issues in generated HTML files.
-"""
+from __future__ import annotations
 
 import sys
 from pathlib import Path
@@ -105,7 +103,7 @@ class AccessibilityFixer:
         # Save if modified
         if modified:
             self.fs.write_text(html_path, str(soup))
-            logger.info(f"✓ Fixed accessibility issues in {html_path.name}")
+            logger.info(f"Fixed accessibility issues in {html_path.name}")
             return True
 
         return False
