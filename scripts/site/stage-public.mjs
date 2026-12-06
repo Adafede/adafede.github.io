@@ -14,7 +14,14 @@
  *
  * Run: node scripts/site/stage-public.mjs
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  statSync,
+  unlinkSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -47,7 +54,7 @@ for (const spec of PDF_SOURCES) {
   if (spec.files) {
     for (const file of spec.files) {
       const src = join(dir, file);
-      if (existsSync(src)) {
+      if (existsSync(src) && statSync(src).isFile()) {
         copyFileSync(src, join(target, file));
         pdfCount++;
       }
@@ -55,10 +62,17 @@ for (const spec of PDF_SOURCES) {
     continue;
   }
 
-  for (const file of readdirSync(dir)) {
-    if (!file.endsWith(".pdf")) continue;
-    copyFileSync(join(dir, file), join(target, file));
+  const staged = new Set();
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".pdf")) continue;
+    copyFileSync(join(dir, entry.name), join(target, entry.name));
+    staged.add(entry.name);
     pdfCount++;
+  }
+  for (const existing of readdirSync(target, { withFileTypes: true })) {
+    if (existing.isFile() && existing.name.endsWith(".pdf") && !staged.has(existing.name)) {
+      unlinkSync(join(target, existing.name));
+    }
   }
 }
 

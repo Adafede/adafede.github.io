@@ -12,7 +12,7 @@
  * that remain. Extracted here so it can be unit-tested without invoking Quarto.
  */
 
-import { readdirSync, rmSync } from "node:fs";
+import { readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** The PDFs kept at the root of `_site/`. */
@@ -26,31 +26,32 @@ export const ROOT_PDFS = ["cv.pdf", "cv-academic.pdf"];
  * that has never run Quarto has no `_site/` yet.
  *
  * @param {string} dir absolute path to the `_site/` directory
- * @returns {number} count of top-level entries removed
+ * @returns {number} count of removed non-PDF entries (top-level and inside `posts/`)
  */
 export function pruneSiteToPdfs(dir) {
   let entries;
   try {
     entries = readdirSync(dir);
-  } catch {
-    return 0;
+  } catch (error) {
+    if (error?.code === "ENOENT") return 0;
+    throw error;
   }
 
   const keep = new Set(ROOT_PDFS);
   let removed = 0;
   for (const entry of entries) {
     if (keep.has(entry)) continue;
-    if (entry === "posts") {
+    const entryPath = join(dir, entry);
+    if (entry === "posts" && statSync(entryPath).isDirectory()) {
       // Keep only the post PDFs; drop the rendered HTML and assets beside them.
-      const postsDir = join(dir, "posts");
-      for (const post of readdirSync(postsDir)) {
+      for (const post of readdirSync(entryPath)) {
         if (post.endsWith(".pdf")) continue;
-        rmSync(join(postsDir, post), { recursive: true, force: true });
+        rmSync(join(entryPath, post), { recursive: true, force: true });
         removed++;
       }
       continue;
     }
-    rmSync(join(dir, entry), { recursive: true, force: true });
+    rmSync(entryPath, { recursive: true, force: true });
     removed++;
   }
   return removed;

@@ -1,18 +1,13 @@
 /**
  * Crawls a built site and reports internal links that resolve to nothing.
  *
- * Static output makes this cheap to check exactly: there is no server behaviour
- * to model, so a link either matches a file in the tree or it is broken. That
- * covers the failure mode that actually happens during a content migration —
- * a template pointing at a page that was renamed or dropped.
- *
  * Only root-relative links are checked. External URLs are not fetched: that
  * would make the check slow and flaky, and it would report other people's
  * outages rather than our bugs.
  *
  * Run: node scripts/site/check-links.mjs _eleventy_site
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -33,10 +28,17 @@ const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
 const hasExtension = (p) => /\.[a-z0-9]+$/i.test(p);
 
+function isFile(path) {
+  return existsSync(path) && statSync(path).isFile();
+}
+
 function collectIds(html) {
   const ids = new Set();
-  for (const m of html.matchAll(/\b(?:id|name)="([^"]+)"/gi)) {
-    ids.add(m[1]);
+  for (const m of html.matchAll(/\bid="([^"]+)"/gi)) {
+    ids.add(decodeEntities(m[1]));
+  }
+  for (const m of html.matchAll(/<a\b[^>]*\bname="([^"]+)"/gi)) {
+    ids.add(decodeEntities(m[1]));
   }
   return ids;
 }
@@ -69,7 +71,7 @@ for (const rawRoot of roots) {
   const pages = siteHtmlFiles(root);
   const pageIds = new Map();
   for (const page of pages) {
-    const rel = page.slice(root.length);
+    const rel = page.slice(root.length).replace(/\\/g, "/");
     const cleaned = removeComments(
       removeScriptAndStyle(readFileSync(page, "utf-8")),
     );
@@ -98,22 +100,25 @@ for (const rawRoot of roots) {
         dead.get(from).add(href);
         continue;
       }
-      if (target.endsWith("/")) target += "index.html";
-      else if (!hasExtension(target)) {
-        target = existsSync(join(root, target, "index.html"))
+      if (target.endsWith("/")) {
+        target += "index.html";
+      } else if (!hasExtension(target) && !isFile(join(root, target))) {
+        target = isFile(join(root, target, "index.html"))
           ? `${target}/index.html`
           : `${target}.html`;
       }
 
       const fileExists =
-        pageIds.has(target) || existsSync(join(root, target));
+        pageIds.has(target) || isFile(join(root, target));
       if (!fileExists) {
         if (!dead.has(from)) dead.set(from, new Set());
         dead.get(from).add(href);
         continue;
       }
 
-      const fragment = resolved.hash ? (decodePath(resolved.hash.slice(1)) ?? resolved.hash) : "";
+      const fragment = resolved.hash
+        ? (decodePath(resolved.hash.slice(1)) ?? resolved.hash)
+        : "";
       if (fragment && pageIds.has(target)) {
         const ids = pageIds.get(target).ids;
         if (!ids.has(fragment)) {
@@ -133,7 +138,10 @@ for (const rawRoot of roots) {
     `${rawRoot}: ${pages.length} pages, ${broken} dead internal link(s)`,
   );
   for (const [from, links] of dead) {
-    console.log(`  ${from} -> ${[...links].slice(0, 5).join(", ")}`);
+    const list = [...links];
+    const shown = list.slice(0, 5).join(", ");
+    const extra = list.length > 5 ? ` (+${list.length - 5} more)` : "";
+    console.log(`  ${from} -> ${shown}${extra}`);
   }
 }
 

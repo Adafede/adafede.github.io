@@ -14,7 +14,7 @@ What changes is everything around it:
     _cache/expertise.json — the same deal as the talk map's geocodes, so a build
     needs no network and the picture is reproducible;
   * the SVG is inlined as an include rather than embedded in a notebook, so it
-    follows the page's own theme switch, which an <img> could not;
+    follows the page's prefers-color-scheme tokens, which an <img> could not;
   * the drawing is marked decorative and the topics are repeated as a real
     list underneath. Every circle is a link, and an SVG carrying links trips
     axe's nested-interactive rule and makes its text unmeasurable for the
@@ -28,7 +28,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
+import logging
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Sequence
@@ -40,6 +41,8 @@ import circlify as _circlify_module
 import matplotlib.colors as mcolors
 from circlify import Circle
 from cmcrameri import cm
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "_cache" / "expertise.json"
@@ -98,6 +101,7 @@ def qid_of(uri: str) -> str:
 
 
 def refresh() -> dict[str, Any]:
+    """Query QLever for topic scores and return the cache payload."""
     url = ENDPOINT + "?" + urllib.parse.urlencode({"query": SCORE_QUERY})
     req = urllib.request.Request(
         url,
@@ -169,6 +173,8 @@ def font_size(lines: list[str], radius: float) -> int:
 # .expertise__pack must match INK_DARK.
 INK_DARK = "#000000"
 INK_LIGHT = "#ffffff"
+_INK_DARK_RGBA = mcolors.to_rgba(INK_DARK)
+_INK_LIGHT_RGBA = mcolors.to_rgba(INK_LIGHT)
 
 
 def _channel_luminance(value: float) -> float:
@@ -203,12 +209,13 @@ def ink_for(rgba: Sequence[float]) -> str:
     fixed cut-off is wrong by some amount, and the amount shows up as a label
     that is measurably harder to read.
     """
-    dark = contrast_ratio(rgba, mcolors.to_rgba(INK_DARK))
-    light = contrast_ratio(rgba, mcolors.to_rgba(INK_LIGHT))
+    dark = contrast_ratio(rgba, _INK_DARK_RGBA)
+    light = contrast_ratio(rgba, _INK_LIGHT_RGBA)
     return INK_DARK if dark >= light else INK_LIGHT
 
 
 def render(data: dict[str, Any]) -> str:
+    """Render the SVG circle-packing diagram and accessible topic list."""
     topics = data["topics"]
     items = [
         {"id": qid, "datum": float(score) ** SCALE_POWER} for qid, _, score in topics
@@ -223,9 +230,7 @@ def render(data: dict[str, Any]) -> str:
     circles.sort(key=lambda c: -c.r)  # big circles first: smaller ones nest on top
 
     center = ENCLOSURE_R
-    # cmcrameri adds this colormap to the module dynamically; indexing the
-    # module dictionary avoids a false unknown-attribute diagnostic.
-    cmap: mcolors.Colormap = cm.__dict__["batlowK"]
+    cmap: mcolors.Colormap = cm.batlowK
 
     parts = [
         '<div class="expertise">',
@@ -306,7 +311,7 @@ def render(data: dict[str, Any]) -> str:
     for qid, label, score in topics:
         parts.append(
             f'<li property="knowsAbout" typeof="Thing" resource="wd:{qid}">'
-            f'<a property="url" href="https://www.wikidata.org/wiki/{qid}" target="_blank" rel="sameAs noopener">'
+            f'<a property="url sameAs" href="https://www.wikidata.org/wiki/{qid}" target="_blank" rel="noopener">'
             f'<span property="name">{escape(display_label(label))}</span></a>'
             f'<span class="expertise__score">{score}</span></li>',
         )
@@ -316,6 +321,8 @@ def render(data: dict[str, Any]) -> str:
 
 
 def main() -> int:
+    """Build the expertise include from the QLever cache or `--refresh`."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--refresh",
@@ -327,28 +334,33 @@ def main() -> int:
     if args.refresh:
         try:
             data = refresh()
-        except Exception as exc:  # noqa: BLE001 - report, then fall back to the cache
-            print(f"  ! refresh failed ({exc}); drawing from the existing cache")
-            if not CACHE.exists():
-                print("  ! no cache to fall back on", file=sys.stderr)
-                return 1
-            data = json.loads(CACHE.read_text("utf-8"))
-        else:
-            CACHE.parent.mkdir(parents=True, exist_ok=True)
-            CACHE.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                "utf-8",
-            )
-            print(f"  + _cache/expertise.json ({len(data['topics'])} topics)")
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            json.JSONDecodeError,
+            KeyError,
+            ValueError,
+        ) as exc:
+            logger.error("  ! refresh failed (%s); cache untouched", exc)
+            return 1
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        CACHE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+            "utf-8",
+        )
+        logger.info("  + _cache/expertise.json (%d topics)", len(data["topics"]))
     elif CACHE.exists():
         data = json.loads(CACHE.read_text("utf-8"))
     else:
-        print(f"  ! no cache at {CACHE}; run with --refresh", file=sys.stderr)
+        logger.error("  ! no cache at %s; run with --refresh", CACHE)
         return 1
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(render(data) + "\n", "utf-8")
-    print(f"  + src/eleventy/_includes/expertise.njk ({len(data['topics'])} circles)")
+    logger.info(
+        "  + src/eleventy/_includes/expertise.njk (%d circles)",
+        len(data["topics"]),
+    )
     return 0
 
 

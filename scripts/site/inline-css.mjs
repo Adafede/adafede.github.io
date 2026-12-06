@@ -1,23 +1,9 @@
 /**
  * Inlines only the CSS each page actually uses, straight into the built HTML.
  *
- * This is the single biggest performance lever on the site: a page ships zero
- * stylesheet requests, so there is no render-blocking fetch at all, and the
- * document omits the rules for markup it does not contain, so the browser never
- * has to parse and match a selector it can never apply. On the home page the
- * 37 KB sheet becomes ~15 KB inline, and the style/layout work Lighthouse
- * attributes to the stylesheet drops with it.
- *
- * How correctness is kept: lightningcss is handed `unusedSymbols`, the class
- * names the sheet defines minus the class names the page's HTML mentions. It
- * drops a selector only when one of its classes is in that set; element,
- * attribute and `:has()`/`:not()`-guarded selectors survive, as do all custom
- * properties. Nothing on the site adds a class at runtime — the one script only
- * toggles `data-*` attributes — so "a class the HTML never mentions" is exactly
- * "a selector that can never match".
- *
- * It runs over the Eleventy output, which has no asset pipeline of its own.
- * The Quarto build needs none of this: Vite already inlines its CSS.
+ * This eliminates the render-blocking stylesheet request and drops rules whose
+ * top-level selectors cannot match any tag, class, id, or attribute present in
+ * the page markup.
  *
  * Run: node scripts/site/inline-css.mjs   (after an Eleventy build)
  */
@@ -25,204 +11,274 @@
 import {
   existsSync,
   readFileSync,
-  writeFileSync,
   readdirSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transform } from "lightningcss";
 
-import { htmlFiles } from "./html.mjs";
+import { htmlFiles, removeComments, removeScriptAndStyle } from "./html.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const SITE = join(ROOT, "_eleventy_site");
-const CSS_FILE = join(SITE, "styles.css");
+const DEFAULT_SITE = join(ROOT, "_eleventy_site");
 const CSS_LINK = /[ \t]*<link rel="stylesheet" href="\/styles\.css"\s*\/?>\n?/g;
-const BODY_STYLE = /<style>([\s\S]*?)<\/style>/g;
-const CLASS_ATTR = /class="([^"]*)"/g;
-const ID_ATTR = /\bid="([^"]*)"/g;
-const TAG_NAME = /<([a-z0-9-]+)\b/gi;
-const ATTR_NAME = /\s([a-zA-Z_:][\w:.-]*)(?:="([^"]*)")?/g;
+const ANY_STYLE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+const OPEN_TAG_RE =
+  /<([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?)\s*\/?>/g;
+const TAG_ATTR_RE =
+  /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 const CLASS_IN_SELECTOR = /\.([a-zA-Z_][\w-]*)/g;
 const ID_IN_SELECTOR = /#([a-zA-Z_][\w-]*)/g;
+const CUSTOM_PROP_DECL_RE =
+  /(--[\w-]+)\s*:(?:[^;}"'u]|"[^"]*"|'[^']*'|url\([^)]*\)|u)*;?/g;
 
-if (!existsSync(SITE) || !readdirSync(SITE, { withFileTypes: true }).length) {
-  console.error("  ! _eleventy_site is empty; run the Eleventy build first");
-  process.exit(1);
-}
+/** Extract used tags, classes, ids, and attributes from opening HTML tags only. */
+export function extractUsedSymbols(html) {
+  const cleaned = removeComments(removeScriptAndStyle(html));
+  const classes = new Set();
+  const ids = new Set();
+  const tags = new Set();
+  const attrNames = new Set();
+  const attrPairs = new Set();
 
-// The minified sheet is a passthrough copy of build/eleventy/styles.css. If it
-// is missing, `bun run minify:css` did not run — say that rather than letting
-// readFileSync raise an ENOENT with a bare stack trace.
-if (!existsSync(CSS_FILE)) {
-  console.error(
-    "  ! _eleventy_site/styles.css is missing; run `bun run minify:css`",
-  );
-  process.exit(1);
-}
-
-const css = readFileSync(CSS_FILE, "utf-8").trim();
-// Strip url(...) before harvesting so `.svg` in `url("/logos/doi.svg")` is not
-// mistaken for a class name.
-const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
-const definedClasses = [
-  ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
-];
-const definedIds = [
-  ...new Set(
-    [
-      ...selectorsOnly
-        .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
-        .matchAll(ID_IN_SELECTOR),
-    ].map((m) => m[1]),
-  ),
-];
-
-const classesIn = (html) =>
-  new Set([...html.matchAll(CLASS_ATTR)].flatMap((m) => m[1].split(/\s+/)));
-const idsIn = (html) => new Set([...html.matchAll(ID_ATTR)].map((m) => m[1]));
-const tagsIn = (html) =>
-  new Set([...html.matchAll(TAG_NAME)].map((m) => m[1].toLowerCase()));
-const attrsIn = (html) => {
-  const names = new Set();
-  const pairs = new Set();
-  for (const m of html.matchAll(ATTR_NAME)) {
-    const k = m[1].toLowerCase();
-    names.add(k);
-    if (m[2] !== undefined) pairs.add(`${k}=${m[2]}`);
+  for (const tagMatch of cleaned.matchAll(OPEN_TAG_RE)) {
+    tags.add(tagMatch[1].toLowerCase());
+    const attrBlob = tagMatch[2];
+    if (!attrBlob) continue;
+    for (const attr of attrBlob.matchAll(TAG_ATTR_RE)) {
+      const name = attr[1].toLowerCase();
+      const value = attr[2] ?? attr[3] ?? attr[4];
+      attrNames.add(name);
+      if (value !== undefined) attrPairs.add(`${name}=${value}`);
+      if (name === "class" && value) {
+        for (const cls of value.split(/\s+/)) {
+          if (cls) classes.add(cls);
+        }
+      } else if (name === "id" && value) {
+        ids.add(value);
+      }
+    }
   }
-  return { names, pairs };
-};
 
-const pages = htmlFiles(SITE);
-const cssBuffer = Buffer.from(css);
-const purgedCache = new Map();
+  return { classes, ids, tags, attrNames, attrPairs };
+}
 
-let rewritten = 0;
-let shipped = 0;
+/**
+ * Strip unused CSS rules and custom properties for one page while preserving
+ * nested functional pseudo-classes (`:not`, `:is`, `:where`, `:has`).
+ */
+export function pruneCss(css, used, extraCss = "", pageLabel = "page") {
+  // Strip url(...) before harvesting so `.svg` in `url("/logos/doi.svg")` is not
+  // mistaken for a class name.
+  const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
+  const definedClasses = [
+    ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
+  ];
+  const definedIds = [
+    ...new Set(
+      [
+        ...selectorsOnly
+          .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
+          .matchAll(ID_IN_SELECTOR),
+      ].map((m) => m[1]),
+    ),
+  ];
+  const unused = [
+    ...definedClasses.filter((name) => !used.classes.has(name)),
+    ...definedIds.filter((name) => !used.ids.has(name)),
+  ];
 
-for (const page of pages) {
-  const rawHtml = readFileSync(page, "utf-8");
+  const isMissing = (comp) => {
+    if (comp.type === "class") return !used.classes.has(comp.name);
+    if (comp.type === "id") return !used.ids.has(comp.name);
+    if (comp.type === "type") return !used.tags.has(comp.name.toLowerCase());
+    if (comp.type === "attribute") {
+      const attr = comp.name.toLowerCase();
+      if (!used.attrNames.has(attr)) return true;
+      if (comp.operation?.operator === "equal") {
+        return !used.attrPairs.has(`${attr}=${comp.operation.value}`);
+      }
+    }
+    return false;
+  };
 
-  if (!rawHtml.includes('href="/styles.css"')) continue;
-
-  const extraStyles = [];
-  const html = rawHtml.replace(BODY_STYLE, (_, block) => {
-    extraStyles.push(block.trim());
-    return "";
-  });
-
-  const extraCss = extraStyles.join("\n");
-  const extraUsedVars = [
-    ...new Set([...extraCss.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])),
-  ].sort();
-
-  const usedClasses = classesIn(html);
-  const usedIds = idsIn(html);
-  const usedTags = tagsIn(html);
-  const usedAttrs = attrsIn(html);
-  const key = [
-    [...usedClasses].sort().join(" "),
-    [...usedIds].sort().join(" "),
-    [...usedTags].sort().join(" "),
-    [...usedAttrs.names].sort().join(" "),
-    [...usedAttrs.pairs].sort().join(" "),
-    extraUsedVars.join(" "),
-  ].join("|");
-  let out = purgedCache.get(key);
-  if (out === undefined) {
-    const unused = [
-      ...definedClasses.filter((name) => !usedClasses.has(name)),
-      ...definedIds.filter((name) => !usedIds.has(name)),
-    ];
-    const isMissing = (comp) => {
-      if (comp.type === "class") return !usedClasses.has(comp.name);
-      if (comp.type === "id") return !usedIds.has(comp.name);
-      if (comp.type === "type") return !usedTags.has(comp.name.toLowerCase());
-      if (comp.type === "attribute") {
-        const attr = comp.name.toLowerCase();
-        if (!usedAttrs.names.has(attr)) return true;
-        if (comp.operation?.operator === "equal") {
-          return !usedAttrs.pairs.has(`${attr}=${comp.operation.value}`);
+  const nestedSigs = new Set();
+  const collectNested = (sel) => {
+    for (const comp of sel) {
+      if (Array.isArray(comp.selectors)) {
+        for (const inner of comp.selectors) {
+          nestedSigs.add(JSON.stringify(inner));
+          collectNested(inner);
         }
       }
-      return false;
-    };
-    const { code } = transform({
-      filename: "inline.css",
-      code: cssBuffer,
-      minify: true,
-      unusedSymbols: unused,
-      visitor: {
-        Selector(sel) {
-          if (sel.some(isMissing)) {
-            return [{ type: "class", name: "__unused__" }];
+    }
+  };
+  const topMissingCounts = new Map();
+
+  const { code } = transform({
+    filename: "inline.css",
+    code: Buffer.from(css),
+    minify: true,
+    unusedSymbols: unused,
+    visitor: {
+      Selector(sel) {
+        const sig = JSON.stringify(sel);
+        const count = topMissingCounts.get(sig) ?? 0;
+        if (count > 0) {
+          topMissingCounts.set(sig, count - 1);
+          return [{ type: "class", name: "__unused__" }];
+        }
+      },
+      Rule: {
+        style(rule) {
+          if (rule.value.selectors.every((sel) => sel.some(isMissing))) {
+            return [];
+          }
+          nestedSigs.clear();
+          for (const sel of rule.value.selectors) collectNested(sel);
+          for (const sel of rule.value.selectors) {
+            if (sel.some(isMissing)) {
+              const sig = JSON.stringify(sel);
+              if (!nestedSigs.has(sig)) {
+                topMissingCounts.set(sig, (topMissingCounts.get(sig) ?? 0) + 1);
+              }
+            }
           }
         },
-        Rule: {
-          style(rule) {
-            if (rule.value.selectors.every((sel) => sel.some(isMissing))) {
-              return [];
-            }
-          },
-        },
       },
-    });
-    const rawOut = code
-      .toString()
-      .replace(/(?:,\.__unused__)+|\.__unused__,/g, "");
+    },
+  });
 
-    const fullScope = `${rawOut}\n${extraCss}`;
-    const definedVars = new Set(
-      [...fullScope.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
+  const rawOut = code
+    .toString()
+    .replace(/(?:,\.__unused__)+|\.__unused__,/g, "");
+  const fullScope = `${rawOut}\n${extraCss}`;
+  const definedVars = new Set(
+    [...fullScope.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
+  );
+  const orphanVars = [
+    ...new Set(
+      [...fullScope.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)]
+        .filter(([, name, next]) => next === ")" && !definedVars.has(name))
+        .map(([, name]) => name),
+    ),
+  ];
+  if (orphanVars.length) {
+    throw new Error(
+      `${pageLabel}: unresolved custom property${orphanVars.length > 1 ? "ies" : "y"} ${orphanVars.join(", ")}`,
     );
-    const orphanVars = [
-      ...new Set(
-        [...fullScope.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)]
-          .filter(([, name, next]) => next === ")" && !definedVars.has(name))
-          .map(([, name]) => name),
-      ),
-    ];
-    if (orphanVars.length) {
-      console.error(
-        `  ! ${page.replace(`${ROOT}/`, "")}: unresolved custom property${orphanVars.length > 1 ? "ies" : "y"} ${orphanVars.join(", ")}`,
-      );
-      process.exit(1);
-    }
-
-    let pruned = rawOut;
-    while (true) {
-      const usedVars = new Set([
-        ...[...pruned.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]),
-        ...extraUsedVars,
-      ]);
-      const next = pruned.replace(/(--[\w-]+)\s*:[^;}]+;?/g, (decl, name) =>
-        usedVars.has(name) ? decl : "",
-      );
-      if (next === pruned) break;
-      pruned = next;
-    }
-    out = pruned.replace(/@media[^{]+\{\}/g, "");
-    purgedCache.set(key, out);
   }
 
-  const combinedCss = extraStyles.length
-    ? `${out}${extraStyles.join("")}`
-    : out;
-  const styleTag = `<style>${combinedCss}</style>`;
-  const updated = html.replace(CSS_LINK, () => `    ${styleTag}\n`);
-  if (updated === rawHtml) continue;
-
-  writeFileSync(page, updated);
-  shipped += combinedCss.length;
-  rewritten++;
+  const extraUsedVars = [
+    ...new Set([...extraCss.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])),
+  ];
+  let pruned = rawOut;
+  while (true) {
+    const usedVars = new Set([
+      ...[...pruned.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]),
+      ...extraUsedVars,
+    ]);
+    const next = pruned.replace(CUSTOM_PROP_DECL_RE, (decl, name) =>
+      usedVars.has(name) ? decl : "",
+    );
+    if (next === pruned) break;
+    pruned = next;
+  }
+  return pruned.replace(/:root\{\}/g, "").replace(/@media[^{]+\{\}/g, "");
 }
 
-unlinkSync(CSS_FILE);
+/** Inline pruned CSS into every built HTML page that links `/styles.css`. */
+export function inlineSiteCss(siteDir = DEFAULT_SITE) {
+  const cssFile = join(siteDir, "styles.css");
+  if (!existsSync(siteDir) || !readdirSync(siteDir, { withFileTypes: true }).length) {
+    throw new Error(`${siteDir} is empty; run the Eleventy build first`);
+  }
+  if (!existsSync(cssFile)) {
+    throw new Error(`${cssFile} is missing; run \`bun run minify:css\``);
+  }
 
-const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
-console.log(
-  `  inlined ${kb(shipped / rewritten)} per page into ${rewritten} page(s)` +
-    ` (from ${kb(css.length)}; ${kb(css.length * rewritten - shipped)} not shipped)`,
-);
+  const css = readFileSync(cssFile, "utf-8").trim();
+  const pages = htmlFiles(siteDir);
+  const purgedCache = new Map();
+
+  let rewritten = 0;
+  let shipped = 0;
+
+  for (const page of pages) {
+    const rawHtml = readFileSync(page, "utf-8");
+    if (!CSS_LINK.test(rawHtml)) continue;
+    CSS_LINK.lastIndex = 0;
+
+    const extraStyles = [];
+    const html = rawHtml.replace(ANY_STYLE, (_, block) => {
+      extraStyles.push(block.trim());
+      return "";
+    });
+    const extraCss = extraStyles.join("\n");
+    const extraDefs = [
+      ...new Set([...extraCss.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])),
+    ].sort();
+    const extraUses = [
+      ...new Set([...extraCss.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])),
+    ].sort();
+
+    const used = extractUsedSymbols(html);
+    const key = [
+      [...used.classes].sort().join(" "),
+      [...used.ids].sort().join(" "),
+      [...used.tags].sort().join(" "),
+      [...used.attrNames].sort().join(" "),
+      [...used.attrPairs].sort().join(" "),
+      extraDefs.join(" "),
+      extraUses.join(" "),
+    ].join("|");
+
+    let out = purgedCache.get(key);
+    if (out === undefined) {
+      const label = page.replace(`${ROOT}/`, "");
+      out = pruneCss(css, used, extraCss, label);
+      purgedCache.set(key, out);
+    }
+
+    const combinedCss = extraStyles.length
+      ? `${out}${extraStyles.join("")}`
+      : out;
+    const styleTag = `<style>${combinedCss}</style>`;
+    const updated = html.replace(CSS_LINK, () => `    ${styleTag}\n`);
+    if (updated === rawHtml) continue;
+
+    writeFileSync(page, updated);
+    shipped += combinedCss.length;
+    rewritten++;
+  }
+
+  if (rewritten > 0) {
+    unlinkSync(cssFile);
+  }
+  const averageBytes = rewritten > 0 ? shipped / rewritten : 0;
+  return { rewritten, shipped, cssBytes: css.length, averageBytes };
+}
+
+const isMain =
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  try {
+    const { rewritten, shipped, cssBytes, averageBytes } = inlineSiteCss();
+    const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+    if (rewritten === 0) {
+      console.log("  inlined 0 page(s) (styles.css kept)");
+    } else {
+      console.log(
+        `  inlined ${kb(averageBytes)} per page into ${rewritten} page(s)` +
+          ` (from ${kb(cssBytes)}; ${kb(cssBytes * rewritten - shipped)} not shipped)`,
+      );
+    }
+  } catch (error) {
+    console.error(`  ! ${error.message}`);
+    process.exit(1);
+  }
+}

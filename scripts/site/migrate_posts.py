@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import logging
 import re
 import sys
 from pathlib import Path
@@ -20,7 +21,15 @@ from typing import Any
 
 import yaml
 
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from scripts.site._frontmatter import normalize_doi, split_frontmatter
+
 Metadata = dict[str, Any]
+logger = logging.getLogger(__name__)
+_YAML_CACHE: dict[Path, Metadata] = {}
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 POSTS_DIR = PROJECT_ROOT / "posts"
@@ -36,24 +45,15 @@ OUT_DIR = PROJECT_ROOT / "src" / "content" / "posts"
 FILENAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[_-](.+)$")
 
 # Markdown/frontmatter that markdown-it does not understand.
-CODE_FENCE_RE = re.compile(r"^```\{[a-zA-Z0-9_]+\}\s*$", re.MULTILINE)
-QUARTO_OPTION_RE = re.compile(r"^#\|\s*.*$", re.MULTILINE)
+CODE_FENCE_RE = re.compile(r"^```\{([a-zA-Z0-9_]+)\}\s*$", re.MULTILINE)
+QUARTO_OPTION_RE = re.compile(r"^#\|\s*.*\n?", re.MULTILINE)
 REFS_DIV_RE = re.compile(r"\n:{3,}\s*\{#refs\}\s*:{3,}\s*\n")
 NUMBERED_HEADING_RE = re.compile(r"^###\s+References\s*$", re.MULTILINE)
 
 # Content moved from posts/ (depth 1) to src/content/<section>/ (depth 3), so the
 # posts' `../images/foo.png` references need one more `../` to keep pointing at
 # the repo's images/ directory.
-#
-# Keeping these as relative paths is deliberate: the static site then
-# processes the file, emitting responsive WebP/AVIF with width/height, which is
-# what fixes the LCP on post pages. A plain `/images/...` path would be copied
-# through raw and blow up the Largest Contentful Paint.
 PARENT_PATH_RE = re.compile(r"(?<=[(\"'])(?:\.\./)+(?=[a-zA-Z0-9_])")
-FRONTMATTER_RE = re.compile(
-    r"\A---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|\Z)",
-    re.DOTALL,
-)
 FENCED_BLOCK_RE = re.compile(
     r"^```[^\n]*\n.*?^```[ \t]*$",
     re.MULTILINE | re.DOTALL,
@@ -88,17 +88,12 @@ def rewrite_paths(body: str, extra_depth: int) -> str:
 
 def load_yaml(path: Path) -> Metadata:
     """Read a YAML file as a dictionary."""
-    with path.open(encoding="utf-8") as fh:
-        return yaml.safe_load(fh) or {}
-
-
-def split_frontmatter(text: str) -> tuple[Metadata, str]:
-    """Split leading YAML frontmatter from Markdown body."""
-    match = FRONTMATTER_RE.match(text)
-    if not match:
-        return {}, text
-    loaded = yaml.safe_load(match.group(1))
-    return (loaded if isinstance(loaded, dict) else {}), text[match.end() :]
+    resolved = path.resolve()
+    if resolved not in _YAML_CACHE:
+        with resolved.open(encoding="utf-8") as fh:
+            loaded = yaml.safe_load(fh)
+            _YAML_CACHE[resolved] = loaded if isinstance(loaded, dict) else {}
+    return _YAML_CACHE[resolved]
 
 
 def _load_entity_records(
@@ -235,29 +230,36 @@ def collect_entities() -> tuple[dict[str, Metadata], dict[str, Metadata]]:
             affiliations.setdefault(entry["id"], entry)
 
     for identifier, files, differing in duplicate_affiliation_ids(affil_records):
-        print(
-            f"\n  ! {identifier} is claimed by {len(files)} affiliation files: "
-            f"{', '.join(files)}",
+        logger.warning(
+            "\n  ! %s is claimed by %d affiliation files: %s\n"
+            "      differing: %s\n"
+            "      not merged; one organisation or one organisation and its groups?",
+            identifier,
+            len(files),
+            ", ".join(files),
+            ", ".join(differing) or "nothing — the same record twice",
         )
-        print(
-            f"      differing: {', '.join(differing) or 'nothing — the same record twice'}",
-        )
-        print("      not merged; one organisation or one organisation and its groups?")
 
     for ror, ids in split_affiliation_ids(affil_records).items():
-        print(f"\n  ! one organisation, several ids: {', '.join(ids)} (ror {ror})")
-        print(
+        logger.info(
+            "\n  ! one organisation, several ids: %s (ror %s)\n"
             "      same institution split by institute or group; kept apart on purpose",
+            ", ".join(ids),
+            ror,
         )
 
     for ref, files in unresolved_affiliation_refs(
         author_records,
         affil_records,
     ).items():
-        print(
-            f"\n  ! affiliation ref {ref!r} names no affiliation, used by {len(files)} author file(s)",
+        logger.warning(
+            "\n  ! affiliation ref %r names no affiliation, used by %d author file(s)\n"
+            "      %s%s",
+            ref,
+            len(files),
+            ", ".join(files[:3]),
+            "…" if len(files) > 3 else "",
         )
-        print(f"      {', '.join(files[:3])}{'…' if len(files) > 3 else ''}")
 
     return authors, affiliations
 
@@ -268,7 +270,7 @@ def resolve_metadata_files(meta: Metadata, base: Path) -> Metadata:
     for rel in meta.get("metadata-files") or []:
         path = (base / rel).resolve()
         if not path.exists():
-            print(f"  ! missing metadata file: {rel}", file=sys.stderr)
+            logger.warning("  ! missing metadata file: %s", rel)
             continue
         for key, value in (load_yaml(path) or {}).items():
             if isinstance(value, list):
@@ -303,7 +305,7 @@ def prune(out: Metadata) -> Metadata:
     }
 
 
-def optional_str(value) -> str | None:
+def optional_str(value: Any) -> str | None:
     """Drop empty values.
 
     Several entity files spell an absent identifier as an explicit `null`,
@@ -319,6 +321,7 @@ def optional_str(value) -> str | None:
 
 
 def author_literal(author: Metadata) -> str:
+    """Return an author's formatted display name."""
     name = author.get("name") or {}
     if name.get("literal"):
         return str(name["literal"])
@@ -331,6 +334,7 @@ def author_literal(author: Metadata) -> str:
 
 
 def normalize_license(value: Any) -> Metadata | None:
+    """Normalize a license string or mapping to `{name, url}` metadata."""
     if not value:
         return None
     if isinstance(value, str):
@@ -350,17 +354,6 @@ def normalize_license(value: Any) -> Metadata | None:
     return None
 
 
-# Quarto's raw-HTML blocks:
-#
-#   ```{=html}
-#   <iframe width="100%" ... src="https://qlever.scholia.wiki/work/{{< meta qid >}}" ...>
-#   </iframe>
-#   ```
-#
-# The article pages already render a proper QLeverEmbed, so these are dropped
-# outright. Left in place they became a syntax-highlighted code block, because
-# the `{{< meta qid >}}` shortcode has no meaning here and the fence looked like
-# a literal code block rather than raw HTML.
 # Quarto's Pandoc bracket-attribute span syntax:
 #
 #   [Adriano Rutz]{about="wd:Q97455964" property="wdt:P31" typeof="schema:Person"}
@@ -374,12 +367,14 @@ SPAN_ATTRS_RE = re.compile(r"\[(?P<text>[^\[\]]+)\]\{(?P<attrs>[^{}]*)\}", re.DO
 def _attrs_to_html(raw: str) -> str:
     """`about="wd:Q1" typeof="schema:Person"` -> ` about="wd:Q1" typeof="..."`."""
     out = []
-    for key, value in re.findall(r'([a-zA-Z-]+)="([^"]*)"', raw):
+    for key, value in re.findall(r'([a-zA-Z_:][\w:.-]*)="([^"]*)"', raw):
         out.append(f'{key}="{value}"')
     return (" " + " ".join(out)) if out else ""
 
 
 def convert_span_attributes(body: str) -> str:
+    """Convert Pandoc bracketed spans with attributes into HTML `<span>` tags."""
+
     def replace(match: re.Match[str]) -> str:
         text = match.group("text")
         attrs = _attrs_to_html(match.group("attrs"))
@@ -393,6 +388,8 @@ def convert_span_attributes(body: str) -> str:
     return SPAN_ATTRS_RE.sub(replace, body)
 
 
+# Quarto's raw-HTML blocks (` ```{=html} ... ``` `) become literal code blocks
+# in markdown-it; article pages already render a dedicated embed component.
 QUARTO_RAW_BLOCK_RE = re.compile(
     r"^```\{=html\}\s*$\n(?P<body>.*?)^```\s*$",
     re.MULTILINE | re.DOTALL,
@@ -406,9 +403,17 @@ def convert_body(body: str, extra_depth: int = 0) -> str:
     `extra_depth` rebases `../`-relative references; see rewrite_paths().
     """
     body = QUARTO_RAW_BLOCK_RE.sub("", body)
-    # ```{r} -> ``` ; drop Quarto cell options (#| label: ...)
-    body = CODE_FENCE_RE.sub("```", body)
-    body = QUARTO_OPTION_RE.sub("", body)
+
+    def _clean_quarto_cell(match: re.Match[str]) -> str:
+        lang = CODE_FENCE_RE.sub(r"```\1", match.group(0))
+        return QUARTO_OPTION_RE.sub("", lang)
+
+    body = re.sub(
+        r"^```\{[a-zA-Z0-9_]+\}[ \t]*\n.*?^```[ \t]*$",
+        _clean_quarto_cell,
+        body,
+        flags=re.MULTILINE | re.DOTALL,
+    )
 
     fences: list[str] = []
 
@@ -417,6 +422,7 @@ def convert_body(body: str, extra_depth: int = 0) -> str:
         return f"\x00FENCE_{len(fences) - 1}\x00"
 
     body = FENCED_BLOCK_RE.sub(_stash_fence, body)
+    body = QUARTO_OPTION_RE.sub("", body)
     body = REFS_DIV_RE.sub("\n", body)
     body = NUMBERED_HEADING_RE.sub("## References", body)
     body = convert_span_attributes(body)
@@ -445,6 +451,7 @@ def build_frontmatter(
     date_hint: str | None,
     pdf_slug: str | None = None,
 ) -> Metadata:
+    """Build normalized Eleventy post frontmatter from Quarto post metadata."""
     authors = normalize_authors(meta)
 
     affiliations_meta = meta.get("affiliations") or []
@@ -517,6 +524,7 @@ def build_frontmatter(
 
 
 def dump_frontmatter(data: Metadata) -> str:
+    """Serialize frontmatter mapping as a delimited YAML header block."""
     # PyYAML output is already valid YAML; do not post-process the quotes.
     dumped = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100)
     return f"---\n{dumped}---\n\n"
@@ -536,6 +544,7 @@ def build_event_frontmatter(
     date_hint: str | None,
     kind: str,
 ) -> Metadata:
+    """Build normalized frontmatter for a talk or teaching entry."""
     out: Metadata = {
         "title": meta.get("title"),
         "date": meta.get("date") or date_hint,
@@ -574,6 +583,7 @@ def build_event_frontmatter(
 
 
 def build_card_frontmatter(meta: Metadata) -> Metadata:
+    """Build normalized frontmatter for a varia link-card entry."""
     out: Metadata = {
         # Varia titles are written with emphasis markers ("**CASCADE**: ...") and
         # rendered as plain strings, so the Markdown has to come off here.
@@ -611,9 +621,9 @@ def write(target: Path, frontmatter: Metadata, body: str, extra_depth: int = 0) 
 # ---------------------------------------------------------------------------
 
 ARTICLE_GROUPS = {
-    "first": ("articles/first", "Single first author"),
-    "shared": ("articles/shared", "Shared first author"),
-    "co": ("articles/co", "Co-author"),
+    "first": "articles/first",
+    "shared": "articles/shared",
+    "co": "articles/co",
 }
 
 
@@ -622,6 +632,7 @@ def build_article_frontmatter(
     group: str,
     date_hint: str | None,
 ) -> Metadata:
+    """Build normalized frontmatter for an academic article or thesis entry."""
     authors = normalize_authors(meta)
     out: Metadata = {
         "title": strip_inline_markdown(
@@ -649,25 +660,11 @@ def build_article_frontmatter(
     return prune(out)
 
 
-def normalize_url(value) -> str | None:
+def normalize_url(value: Any) -> str | None:
     """Quarto wraps bare URLs in angle brackets: `<https://doi.org/10.x>`."""
     if not value:
         return None
     return str(value).strip().strip("<>").strip()
-
-
-def normalize_doi(value) -> str | None:
-    """Accept `10.x/y` or a full resolver URL and store the bare DOI.
-
-    talks/2023-07-03_GA.qmd carries `https://doi.org/10.1055/...`. The
-    templates prepend `https://doi.org/` themselves, so a resolver URL here
-    would produce `https://doi.org/https://doi.org/...`.
-    """
-    if not value:
-        return None
-    text = str(value).strip().strip("<>")
-    text = re.sub(r"^(?:https?://)?(?:dx\.)?doi\.org/", "", text, flags=re.IGNORECASE)
-    return text.strip() or None
 
 
 def strip_inline_markdown(text: str) -> str:
@@ -690,7 +687,7 @@ def strip_inline_markdown(text: str) -> str:
     # Superscript: digits only, so "MultiMS^2^" loses the carets.
     value = re.sub(r"\^(\d+(?:\^\d+)*)\^", r"\1", value)
     # Link syntax in titles, e.g. "[LOTUS](https://x)" -> "LOTUS".
-    value = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", value)
+    value = re.sub(r"\[([^\]]+)\]\((?:[^()\s]+|\([^()\s]*\))+\)", r"\1", value)
     # Pandoc autolinks: <https://example.org>. Neither Markdown parser here
     # treats bare angle brackets as an autolink, so they printed literally in
     # the varia descriptions.
@@ -699,7 +696,7 @@ def strip_inline_markdown(text: str) -> str:
     return value.strip()
 
 
-def clean_abstract(value) -> str | None:
+def clean_abstract(value: Any) -> str | None:
     """Fold a block-scalar abstract (`>` / `|`) into one paragraph."""
     if not value:
         return None
@@ -737,11 +734,12 @@ def normalize_authors(meta: Metadata) -> list[Metadata]:
 
 
 def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
+    """Migrate article and thesis entries plus the affiliation JSON registry."""
     written = 0
     out_root = PROJECT_ROOT / "src" / "content" / "articles"
     out_root.mkdir(parents=True, exist_ok=True)
 
-    for group, (rel, _label) in ARTICLE_GROUPS.items():
+    for group, rel in ARTICLE_GROUPS.items():
         source_dir = PROJECT_ROOT / rel
         out_dir = out_root / group
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -762,7 +760,7 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
                 body,
                 extra_depth=4,
             )
-            print(f"  + {target.relative_to(PROJECT_ROOT)}")
+            logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
 
     # The thesis is a single file, not a listing directory.
@@ -780,7 +778,7 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
                 body,
                 extra_depth=4,
             )
-            print(f"  + {target.relative_to(PROJECT_ROOT)}")
+            logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
         elif target.exists():
             target.unlink()
@@ -792,8 +790,8 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
         {
             "id": aid,
             "name": entry.get("name"),
-            "ror": entry.get("ror"),
-            "qid": entry.get("qid"),
+            "ror": optional_str(entry.get("ror")),
+            "qid": optional_str(entry.get("qid")),
         }
         for aid, entry in sorted(affils_all.items())
         if entry.get("name")
@@ -859,6 +857,7 @@ CV_YEAR_RANGE_RE = re.compile(r"(?P<from>\d{4})\s*[-‐‑‒–—―]+\s*(?P<t
 
 
 def parse_cv_entry(path: Path) -> Metadata | None:
+    """Parse a CV partial `.qmd` file into structured timeline or bullet data."""
     text = path.read_text(encoding="utf-8").strip()
     if not text:
         return None
@@ -965,7 +964,7 @@ def inline_md(text: str) -> str:
         return f"\x00LINK_{len(links) - 1}\x00"
 
     escaped = re.sub(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", _stash_md_link, escaped)
-    escaped = re.sub(r"&lt;(https?://[^\s&]+)&gt;", _stash_auto_link, escaped)
+    escaped = re.sub(r"&lt;(https?://(?:(?!&gt;)\S)+)&gt;", _stash_auto_link, escaped)
 
     # *emphasis* and **strong**, innermost first, without touching URLs.
     escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
@@ -977,6 +976,7 @@ def inline_md(text: str) -> str:
 
 
 def migrate_cv(clean: bool) -> int:
+    """Migrate CV section partials, bio markdown, and header metadata to JSON."""
     written = 0
     target_dir = PROJECT_ROOT / "src" / "content" / "cv"
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -1003,7 +1003,7 @@ def migrate_cv(clean: bool) -> int:
             + "\n",
             encoding="utf-8",
         )
-        print(f"  + {target.relative_to(PROJECT_ROOT)}")
+        logger.info("  + %s", target.relative_to(PROJECT_ROOT))
         written += 1
 
     # The bio is prose with RDFa links; keep it as Markdown. The leading
@@ -1018,7 +1018,7 @@ def migrate_cv(clean: bool) -> int:
             _, body = split_frontmatter(bio.read_text(encoding="utf-8"))
             body = re.sub(r"^##\s+Bio\s*\n", "", body.lstrip())
             target.write_text(convert_body(body, extra_depth=3), encoding="utf-8")
-            print(f"  + {target.relative_to(PROJECT_ROOT)}")
+            logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
 
     # cv.qmd's cvmeta block drives the header strip.
@@ -1050,13 +1050,14 @@ def migrate_cv(clean: bool) -> int:
                 json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
-            print(f"  + {target.relative_to(PROJECT_ROOT)}")
+            logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
 
     return written
 
 
 def migrate(clean: bool = False) -> int:
+    """Migrate all Quarto site sections into `src/content/` or clean them."""
     authors_all, affils_all = collect_entities()
     written = 0
 
@@ -1066,7 +1067,7 @@ def migrate(clean: bool = False) -> int:
     for source in sorted(POSTS_DIR.glob("*.qmd")):
         match = FILENAME_RE.match(source.stem)
         if not match:
-            print(f"  - skipping {source.name} (no date prefix)")
+            logger.warning("  - skipping %s (no date prefix)", source.name)
             continue
         date_hint, slug = match.groups()
 
@@ -1089,7 +1090,7 @@ def migrate(clean: bool = False) -> int:
             body,
             extra_depth=3,
         )
-        print(f"  + {target.relative_to(PROJECT_ROOT)}")
+        logger.info("  + %s", target.relative_to(PROJECT_ROOT))
         written += 1
 
     # --- talks and teaching ---
@@ -1111,7 +1112,7 @@ def migrate(clean: bool = False) -> int:
                 body,
                 extra_depth=3,
             )
-            print(f"  + {target.relative_to(PROJECT_ROOT)}")
+            logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
 
     # --- varia (link cards, no date in filename) ---
@@ -1130,19 +1131,25 @@ def migrate(clean: bool = False) -> int:
             target.unlink(missing_ok=True)
             continue
         write(target, frontmatter, body, extra_depth=4)
-        print(f"  + {target.relative_to(PROJECT_ROOT)}")
+        logger.info("  + %s", target.relative_to(PROJECT_ROOT))
         written += 1
 
     written += migrate_articles(clean, affils_all)
     written += migrate_cv(clean)
 
     # Sanity report on the entity registry, useful when frontmatter looks thin.
-    print(f"\n{len(authors_all)} authors, {len(affils_all)} affiliations in registry")
-    print(f"{written} file(s) migrated into src/content/")
+    logger.info(
+        "\n%d authors, %d affiliations in registry",
+        len(authors_all),
+        len(affils_all),
+    )
+    logger.info("%d file(s) migrated into src/content/", written)
     return written
 
 
 def main() -> int:
+    """CLI entry point for migrating Quarto content into `src/content/`."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--clean",
@@ -1150,7 +1157,7 @@ def main() -> int:
         help="remove generated files and exit",
     )
     args = parser.parse_args()
-    print("Migrating Quarto content -> Eleventy content tree")
+    logger.info("Migrating Quarto content -> Eleventy content tree")
     migrate(clean=args.clean)
     return 0
 

@@ -52,21 +52,30 @@ function svgSize(buffer) {
   const tag = root[0];
 
   const attr = (name) => {
-    const m = new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, "i").exec(tag);
-    return m ? m[1].trim() : null;
+    const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
+    const raw = m ? (m[1] ?? m[2]) : null;
+    return raw !== null ? raw.trim() : null;
   };
 
   const viewBox = attr("viewBox");
   if (viewBox) {
     const parts = viewBox.split(/[\s,]+/).map(Number);
-    if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
-      return { width: Math.round(parts[2]), height: Math.round(parts[3]) };
+    if (
+      parts.length === 4 &&
+      parts.every(Number.isFinite) &&
+      parts[2] > 0 &&
+      parts[3] > 0
+    ) {
+      return {
+        width: Math.max(1, Math.round(parts[2])),
+        height: Math.max(1, Math.round(parts[3])),
+      };
     }
   }
 
   const absolute = (value) => {
     if (!value) return null;
-    const m = /^(-?[\d.]+)\s*([a-z%]*)$/i.exec(value);
+    const m = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)$/i.exec(value);
     if (!m) return null;
     const unit = m[2].toLowerCase();
     if (!(unit in UNITS)) return null; // percentages and keywords: no fixed size
@@ -75,10 +84,18 @@ function svgSize(buffer) {
 
   const width = absolute(attr("width"));
   const height = absolute(attr("height"));
-  if (width > 0 && height > 0)
-    return { width: Math.round(width), height: Math.round(height) };
+  if (width > 0 && height > 0) {
+    return {
+      width: Math.max(1, Math.round(width)),
+      height: Math.max(1, Math.round(height)),
+    };
+  }
   return null;
 }
+
+const PNG_SIGNATURE = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+]);
 
 /**
  * The intrinsic size of a PNG, from the IHDR chunk.
@@ -88,20 +105,50 @@ function svgSize(buffer) {
  * uint32 at offsets 16 and 20.
  */
 function pngSize(buffer) {
-  const signature = Buffer.from([
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-  ]);
-  if (buffer.length < 24 || !buffer.subarray(0, 8).equals(signature))
+  if (buffer.length < 24 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE))
     return null;
   if (buffer.toString("ascii", 12, 16) !== "IHDR") return null;
-  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  return width > 0 && height > 0 ? { width, height } : null;
 }
 
 function gifSize(buffer) {
   if (buffer.length < 10) return null;
   const header = buffer.toString("ascii", 0, 6);
   if (header !== "GIF87a" && header !== "GIF89a") return null;
-  return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) };
+  const width = buffer.readUInt16LE(6);
+  const height = buffer.readUInt16LE(8);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function jpegSize(buffer) {
+  if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 4 <= buffer.length) {
+    if (buffer[offset] !== 0xff) break;
+    while (offset < buffer.length && buffer[offset] === 0xff) offset++;
+    if (offset >= buffer.length) break;
+    const marker = buffer[offset++];
+    if (marker === 0xd9 || marker === 0xda) break;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (offset + 2 > buffer.length) break;
+    const length = buffer.readUInt16BE(offset);
+    if (length < 2 || offset + length > buffer.length) break;
+    const isSof =
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc;
+    if (isSof && length >= 7) {
+      const height = buffer.readUInt16BE(offset + 3);
+      const width = buffer.readUInt16BE(offset + 5);
+      return width > 0 && height > 0 ? { width, height } : null;
+    }
+    offset += length;
+  }
+  return null;
 }
 
 /** Intrinsic dimensions for VP8, VP8L and VP8X WebP files. */
@@ -125,10 +172,9 @@ function webpSize(buffer) {
       buffer[data + 4] === 0x01 &&
       buffer[data + 5] === 0x2a
     ) {
-      return {
-        width: buffer.readUInt16LE(data + 6) & 0x3fff,
-        height: buffer.readUInt16LE(data + 8) & 0x3fff,
-      };
+      const width = buffer.readUInt16LE(data + 6) & 0x3fff;
+      const height = buffer.readUInt16LE(data + 8) & 0x3fff;
+      return width > 0 && height > 0 ? { width, height } : null;
     }
     if (type === "VP8L" && length >= 5 && buffer[data] === 0x2f) {
       const bits = buffer.readUInt32LE(data + 1);
@@ -165,27 +211,25 @@ for (const name of readdirSync(OUT).sort()) {
   const lower = name.toLowerCase();
   const path = join(OUT, name);
   if (lower.endsWith(".json")) continue;
-  let size = null;
-  try {
-    const buffer = readFileSync(path);
-    size = lower.endsWith(".svg")
-      ? svgSize(buffer)
-      : lower.endsWith(".png")
-        ? pngSize(buffer)
-        : lower.endsWith(".gif")
-          ? gifSize(buffer)
-          : lower.endsWith(".webp")
-            ? webpSize(buffer)
+  const buffer = readFileSync(path);
+  const size = lower.endsWith(".svg")
+    ? svgSize(buffer)
+    : lower.endsWith(".png")
+      ? pngSize(buffer)
+      : lower.endsWith(".gif")
+        ? gifSize(buffer)
+        : lower.endsWith(".webp")
+          ? webpSize(buffer)
+          : lower.endsWith(".jpg") || lower.endsWith(".jpeg")
+            ? jpegSize(buffer)
             : null;
-  } catch {
-    size = null;
-  }
   if (size) {
     sizes[name] = size;
     measured++;
   } else {
     unmeasured++;
-    console.log(`  ? no intrinsic size measured for ${name}`);
+    console.error(`  ! no intrinsic size measured for ${name}`);
+    process.exitCode = 1;
   }
 }
 

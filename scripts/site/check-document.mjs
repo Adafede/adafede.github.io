@@ -20,32 +20,48 @@
  * Run: node scripts/site/check-document.mjs _eleventy_site
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { siteHtmlFiles, htmlText, removeScriptAndStyle } from "./html.mjs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  siteHtmlFiles,
+  htmlText,
+  removeComments,
+  removeScriptAndStyle,
+} from "./html.mjs";
 
-const roots = process.argv.slice(2);
-if (!roots.length) {
+const isMain =
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain && !process.argv.slice(2).length) {
   console.error("usage: check-document.mjs <dir> [dir...]");
   process.exit(2);
 }
 
 /** The redirect stubs are deliberately minimal documents. */
-const isStub = (html) => html.includes('http-equiv="refresh"');
+const isStub = (html) => /http-equiv=["']refresh["']/i.test(html);
 
-function check(html) {
+function getAttr(tag, name) {
+  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
+  return m ? (m[1] ?? m[2]) : null;
+}
+
+function hasAttr(tag, name) {
+  return new RegExp(`\\b${name}\\s*=`, "i").test(tag);
+}
+
+export function checkDocument(html) {
   const problems = [];
-  const doc = removeScriptAndStyle(html);
+  const doc = removeComments(removeScriptAndStyle(html));
 
-  const lang = doc.match(/<html\b[^>]*\blang="([^"]*)"/);
-  if (!lang || !lang[1].trim()) problems.push("no lang on <html>");
+  const htmlTag = doc.match(/<html\b[^>]*>/i)?.[0] ?? "";
+  const lang = getAttr(htmlTag, "lang");
+  if (!lang || !lang.trim()) problems.push("no lang on <html>");
 
-  // Every PDF link has to say it is a PDF. This is what WAVE's "Link to a PDF
-  // document" alert is about: the file type is the one thing a reader cannot
-  // infer from the URL, and a background icon does not reach a screen reader.
-  // Checked against the link's own text rather than a class, so the guarantee
-  // holds however the label happens to be marked up.
+  // Every PDF link has to say it is a PDF so screen readers can tell the format
+  // before following the link.
   for (const m of doc.matchAll(
-    /<a\b([^>]*?)href="[^"]*\.pdf(?:#[^"]*)?"([^>]*)>([\s\S]*?)<\/a>/gi,
+    /<a\b([^>]*?)\bhref="[^"]*\.pdf(?:#[^"]*)?"([^>]*)>([\s\S]*?)<\/a>/gi,
   )) {
     const label = htmlText(m[3], { separateTags: true });
     if (!/\bpdf\b/i.test(label)) {
@@ -55,24 +71,22 @@ function check(html) {
     }
   }
 
-  if (!/<a class="skip-link"/.test(doc)) problems.push("no skip link");
+  const hasSkipLink = [...doc.matchAll(/<a\b([^>]*)>/gi)].some((m) =>
+    /\bskip-link\b/.test(getAttr(m[0], "class") ?? ""),
+  );
+  if (!hasSkipLink) problems.push("no skip link");
+
   const mainMatch = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(doc);
   if (!mainMatch) problems.push("no <main> landmark");
 
-  // Headings inside <main> only: a page can legitimately have an <h1> in a
-  // hidden template block, and what matters is what the reader can reach.
   const main = mainMatch ? mainMatch[1] : "";
 
-  // The <h1> must not be a copy of the <title>. WAVE reports that as a
-  // "possible heading reference": on a page where the two are identical the
-  // heading carries no information the reader did not already have from the tab,
-  // and the usual way it happens is a landing page titled with the site name.
-  const docTitle = doc.match(/<title>([\s\S]*?)<\/title>/);
-  const h1 = main.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/);
+  const docTitle = doc.match(/<title>([\s\S]*?)<\/title>/i);
+  const h1 = main.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
   if (docTitle && h1) {
     const norm = (value) =>
       htmlText(value)
-        .replace(/\s+—\s*[^\s—]+$/, "")
+        .replace(/\s+—\s+[^—]+$/, "")
         .replace(/[\s\u00a0]+/g, " ")
         .trim()
         .toLowerCase();
@@ -80,7 +94,7 @@ function check(html) {
       problems.push(`<h1> "${norm(h1[1])}" repeats the <title>`);
     }
   }
-  const headings = [...main.matchAll(/<h([1-6])[\s>]/g)].map((m) =>
+  const headings = [...main.matchAll(/<h([1-6])[\s>]/gi)].map((m) =>
     Number(m[1]),
   );
 
@@ -97,30 +111,43 @@ function check(html) {
     previous = level;
   }
 
-  const isNoindex =
-    /<meta\b[^>]*\bname="robots"[^>]*\bcontent="[^"]*\bnoindex\b/i.test(doc);
-  if (
-    !isNoindex &&
-    !/<link\b[^>]*\brel="canonical"[^>]*\bhref="https?:\/\/[^"]+"/i.test(doc)
-  )
-    problems.push("no canonical URL");
-  if (!/<meta\b[^>]*\bname="description"[^>]*\bcontent="[^"]+"/i.test(doc))
-    problems.push("no meta description");
+  const metas = [...doc.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]);
+  const links = [...doc.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]);
 
-  // Escaped twice: the first pass turns `<`, the second turns `&`, so the
-  // reader and the crawler see literal `&lt;`.
-  const doubleEscaped = doc.match(/&amp;(?:lt|gt|amp|quot|#\d+);/);
-  if (doubleEscaped) problems.push(`double-escaped text: ${doubleEscaped[0]}`);
+  const isNoindex = metas.some(
+    (tag) =>
+      (getAttr(tag, "name") ?? "").toLowerCase() === "robots" &&
+      /\bnoindex\b/i.test(getAttr(tag, "content") ?? ""),
+  );
+  const hasCanonical = links.some(
+    (tag) =>
+      /\bcanonical\b/i.test(getAttr(tag, "rel") ?? "") &&
+      /^https?:\/\/\S+/i.test(getAttr(tag, "href") ?? ""),
+  );
+  if (!isNoindex && !hasCanonical) problems.push("no canonical URL");
 
-  for (const img of doc.matchAll(/<img\b[^>]*>/g)) {
+  const hasDescription = metas.some(
+    (tag) =>
+      (getAttr(tag, "name") ?? "").toLowerCase() === "description" &&
+      Boolean((getAttr(tag, "content") ?? "").trim()),
+  );
+  if (!hasDescription) problems.push("no meta description");
+
+  // Escaped twice: the first pass turns `<`, the second turns `&`.
+  for (const m of doc.matchAll(/&amp;(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi)) {
+    problems.push(`double-escaped text: ${m[0]}`);
+  }
+
+  for (const img of doc.matchAll(/<img\b[^>]*>/gi)) {
     const tag = img[0];
-    // width/height must both be there, and must describe the same box.
-    const w = tag.match(/\bwidth="(\d+)"/);
-    const h = tag.match(/\bheight="(\d+)"/);
-    if (!w || !h)
+    const w = Number(getAttr(tag, "width") ?? "0");
+    const h = Number(getAttr(tag, "height") ?? "0");
+    if (!(w > 0 && h > 0)) {
       problems.push(`<img> without intrinsic size: ${tag.slice(0, 80)}`);
-    if (!tag.includes("alt="))
+    }
+    if (!hasAttr(tag, "alt")) {
       problems.push(`<img> without alt: ${tag.slice(0, 80)}`);
+    }
   }
 
   for (const lede of main.matchAll(
@@ -138,13 +165,17 @@ function check(html) {
   let prevEnd = -1;
   for (const link of doc.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const tag = `<a${link[1]}>`;
-    if (!/\shref=/.test(tag)) problems.push("anchor without href");
-    if (/\shref=""/.test(tag)) problems.push("empty href");
-    if (/\starget="_blank"/.test(tag) && !/\srel="[^"]*noopener/.test(tag)) {
+    const href = getAttr(tag, "href");
+    if (href === null) problems.push("anchor without href");
+    else if (href === "") problems.push("empty href");
+
+    if (
+      (getAttr(tag, "target") ?? "").toLowerCase() === "_blank" &&
+      !/\bnoopener\b/i.test(getAttr(tag, "rel") ?? "")
+    ) {
       problems.push('target="_blank" without rel="noopener"');
     }
-    const hrefMatch = tag.match(/\shref="([^"]+)"/);
-    const href = hrefMatch ? hrefMatch[1] : null;
+
     if (
       href &&
       href === prevHref &&
@@ -155,48 +186,52 @@ function check(html) {
     }
     prevHref = href;
     prevEnd = link.index + link[0].length;
+
     const label = htmlText(link[2], { separateTags: true });
-    if (/^(?:visit|click here|read more|more|link)$/i.test(label)) {
+    if (!label && !(getAttr(tag, "aria-label") ?? "").trim()) {
+      problems.push(`empty link text for href="${href ?? ""}"`);
+    } else if (/^(?:visit|click here|read more|more|link)$/i.test(label)) {
       problems.push(`generic link text: "${label}"`);
     }
   }
 
-  // An iframe is an interactive control with no keyboard focus of its own; it
-  // needs a name, and it should not be able to reach back into this page.
-  for (const frame of doc.matchAll(/<iframe\b[^>]*>/g)) {
+  for (const frame of doc.matchAll(/<iframe\b[^>]*>/gi)) {
     const tag = frame[0];
-    if (!/\stitle="[^"]+"/.test(tag)) problems.push("<iframe> without title");
-    if (!/\ssandbox=/.test(tag)) problems.push("<iframe> without sandbox");
+    if (!(getAttr(tag, "title") ?? "").trim()) problems.push("<iframe> without title");
+    if (!hasAttr(tag, "sandbox")) problems.push("<iframe> without sandbox");
   }
 
   return problems;
 }
 
-let total = 0;
+if (isMain) {
+  const roots = process.argv.slice(2);
+  let total = 0;
 
-for (const rawRoot of roots) {
-  const root = rawRoot.replace(/\/+$/, "");
-  let pages = 0;
-  const failures = [];
+  for (const rawRoot of roots) {
+    const root = rawRoot.replace(/\/+$/, "");
+    let pages = 0;
+    const failures = [];
 
-  for (const page of siteHtmlFiles(root)) {
-    const html = readFileSync(page, "utf-8");
-    if (isStub(html)) continue;
-    pages++;
-    const problems = check(html);
-    if (problems.length) {
-      failures.push([page.slice(root.length) || "/", [...new Set(problems)]]);
+    for (const page of siteHtmlFiles(root)) {
+      const html = readFileSync(page, "utf-8");
+      if (isStub(html)) continue;
+      pages++;
+      const problems = checkDocument(html);
+      if (problems.length) {
+        failures.push([page.slice(root.length) || "/", [...new Set(problems)]]);
+      }
     }
+
+    total += failures.reduce((sum, [, problems]) => sum + problems.length, 0);
+    console.log(`${rawRoot}: ${pages} pages, ${failures.length} with problems`);
+    for (const [name, problems] of failures.slice(0, 12)) {
+      console.log(`  ${name}`);
+      for (const problem of problems) console.log(`    - ${problem}`);
+    }
+    if (failures.length > 12)
+      console.log(`  ... and ${failures.length - 12} more`);
   }
 
-  total += failures.reduce((sum, [, problems]) => sum + problems.length, 0);
-  console.log(`${rawRoot}: ${pages} pages, ${failures.length} with problems`);
-  for (const [name, problems] of failures.slice(0, 12)) {
-    console.log(`  ${name}`);
-    for (const problem of problems) console.log(`    - ${problem}`);
-  }
-  if (failures.length > 12)
-    console.log(`  ... and ${failures.length - 12} more`);
+  process.exit(total ? 1 : 0);
 }
-
-process.exit(total ? 1 : 0);

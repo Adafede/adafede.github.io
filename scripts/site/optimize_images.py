@@ -14,11 +14,14 @@ Run: uv run python scripts/site/optimize_images.py
 from __future__ import annotations
 
 import html
+import logging
 import re
 import shutil
 import struct
 import subprocess
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_DIR = PROJECT_ROOT / "images" / "screenshots"
@@ -29,23 +32,25 @@ MAX_DIMENSION = 1400
 IMAGE_RE = re.compile(
     r"!\[(?P<alt>[^\]]*)\]\(/images/screenshots/(?P<name>[^)]+)\.png\)",
 )
+FENCED_BLOCK_RE = re.compile(r"^```[^\n]*\n.*?^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
 
 def dimensions(path: Path) -> str | None:
     """Return the intrinsic dimensions of a PNG from its header."""
-    try:
-        with path.open("rb") as image:
-            header = image.read(24)
-    except OSError:
-        return None
+    with path.open("rb") as image:
+        header = image.read(24)
 
     if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    if header[12:16] != b"IHDR":
         return None
     width, height = struct.unpack(">II", header[16:24])
     return f"{width}x{height}" if width and height else None
 
 
 def main() -> int:
+    """Convert post screenshots to WebP and inject explicit dimensions."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     if not SOURCE_DIR.exists():
         return 0
 
@@ -53,18 +58,18 @@ def main() -> int:
     if converter:
         TARGET_DIR.mkdir(parents=True, exist_ok=True)
     else:
-        print("  ! cwebp not installed; keeping ONGs with intrinsic dimensions")
+        logger.info("  ! cwebp not installed; keeping ONGs with intrinsic dimensions")
 
     rendered: dict[str, tuple[str, str | None]] = {}
 
     for source in sorted(SOURCE_DIR.glob("*.png")):
         stem = source.stem
         size = dimensions(source)
+        if not size:
+            raise ValueError(f"Invalid PNG image (missing IHDR dimensions): {source}")
         if converter:
             target = TARGET_DIR / f"{stem}.webp"
-            # Keep enough pixels for a full-width, high-density display
-            # without shipping the original multi-megapixel screenshot.
-            width, height = map(int, size.split("x")) if size else (0, 0)
+            width, height = map(int, size.split("x"))
             longest_edge = max(width, height)
             scale = MAX_DIMENSION / longest_edge if longest_edge > MAX_DIMENSION else 1
             out_w = round(width * scale)
@@ -78,6 +83,8 @@ def main() -> int:
                     "82",
                     "-m",
                     "6",
+                    "-metadata",
+                    "none",
                     *resize,
                     str(source),
                     "-o",
@@ -85,15 +92,21 @@ def main() -> int:
                 ],
                 check=True,
             )
-            out_dims = f"{out_w}x{out_h}" if out_w and out_h else None
-            rendered[stem] = ("webp", out_dims)
+            rendered[stem] = ("webp", f"{out_w}x{out_h}")
         else:
             rendered[stem] = ("png", size)
 
     if BLOG_DIR.exists():
         for post in sorted(BLOG_DIR.glob("*.md")):
             text = post.read_text(encoding="utf-8")
-            changed = False
+            fences: list[str] = []
+
+            def _stash(
+                match: re.Match[str],
+                bucket: list[str] = fences,
+            ) -> str:
+                bucket.append(match.group(0))
+                return f"\x00FENCE_{len(bucket) - 1}\x00"
 
             def replace(match: re.Match[str]) -> str:
                 stem = match.group("name")
@@ -105,29 +118,34 @@ def main() -> int:
                 width, height = dims.split("x")
                 src_attr = html.escape(src, quote=True)
                 alt_attr = html.escape(alt, quote=True)
-                # Explicit dimensions let the browser reserve the box, which is
-                # what removes the unsized-image finding and the layout shift.
                 return (
                     f'<img src="{src_attr}" alt="{alt_attr}" '
                     f'width="{width}" height="{height}" loading="lazy" decoding="async">'
                 )
 
-            updated = IMAGE_RE.sub(replace, text)
+            stashed = FENCED_BLOCK_RE.sub(_stash, text)
+            updated = IMAGE_RE.sub(replace, stashed)
+            for idx, fence in enumerate(fences):
+                updated = updated.replace(f"\x00FENCE_{idx}\x00", fence)
             if updated != text:
                 post.write_text(updated, encoding="utf-8")
-                changed = True
-
-            if changed:
-                print(
-                    f"    {post.relative_to(PROJECT_ROOT)}: "
-                    f"{'optimized to WebP' if converter else 'kept as PNG'} with dimensions",
+                logger.info(
+                    "    %s: %s with dimensions",
+                    post.relative_to(PROJECT_ROOT),
+                    "optimized to WebP" if converter else "kept as PNG",
                 )
 
     if converter:
-        total = sum(p.stat().st_size for p in TARGET_DIR.glob("*.webp"))
+        total = sum(
+            (TARGET_DIR / f"{stem}.webp").stat().st_size
+            for stem, (ext, _) in rendered.items()
+            if ext == "webp"
+        )
         original = sum(p.stat().st_size for p in SOURCE_DIR.glob("*.png"))
-        print(
-            f"  + public/images/screenshots/*.webp ({original // 1024} KB -> {total // 1024} KB)",
+        logger.info(
+            "  + public/images/screenshots/*.webp (%d KB -> %d KB)",
+            original // 1024,
+            total // 1024,
         )
     return 0
 
