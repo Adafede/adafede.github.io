@@ -3,6 +3,12 @@
  * Quarto used pandoc-citeproc with the CSL files in the repo root; this is a
  * deliberate simplification so the Eleventy build stays dependency-light.
  */
+function isEscaped(text, index) {
+  let backslashes = 0;
+  for (let k = index - 1; k >= 0 && text[k] === "\\"; k--) backslashes++;
+  return backslashes % 2 === 1;
+}
+
 /** `@article{Rutz2022,` -> key `Rutz2022`, type `article`. */
 function* iterateEntries(bib) {
   const entryRe = /@(\w+)\s*\{\s*([^,]+),/g;
@@ -18,15 +24,17 @@ function* iterateEntries(bib) {
     const start = i;
     while (i < bib.length && depth > 0) {
       const ch = bib[i];
-      if (depth === 1 && ch === '"' && bib[i - 1] !== "\\") inQuote = !inQuote;
-      if (!inQuote) {
-        if (ch === "{") depth++;
-        else if (ch === "}") depth--;
+      if (!isEscaped(bib, i)) {
+        if (depth === 1 && ch === '"') inQuote = !inQuote;
+        if (!inQuote) {
+          if (ch === "{") depth++;
+          else if (ch === "}") depth--;
+        }
       }
       i++;
     }
     entryRe.lastIndex = i;
-    const body = bib.slice(start, i - 1);
+    const body = bib.slice(start, depth === 0 ? i - 1 : i);
     for (const [name, value] of parseFields(body)) fields[name] = value;
     yield { key, type, fields };
   }
@@ -55,15 +63,17 @@ function parseFields(body) {
       const vStart = i;
       i++;
       while (i < n && depth > 0) {
-        if (body[i] === "{") depth++;
-        else if (body[i] === "}") depth--;
+        if (!isEscaped(body, i)) {
+          if (body[i] === "{") depth++;
+          else if (body[i] === "}") depth--;
+        }
         i++;
       }
       raw = body.slice(vStart, i);
     } else if (body[i] === '"') {
       const vStart = i;
       i++;
-      while (i < n && !(body[i] === '"' && body[i - 1] !== "\\")) i++;
+      while (i < n && !(body[i] === '"' && !isEscaped(body, i))) i++;
       if (i < n) i++;
       raw = body.slice(vStart, i);
     } else {
@@ -78,9 +88,14 @@ function parseFields(body) {
 }
 function unwrap(value) {
   const trimmed = value.trim();
-  if (trimmed.startsWith("{") && trimmed.endsWith("}"))
-    return trimmed.slice(1, -1);
-  if (trimmed.startsWith('"')) return trimmed.slice(1, -1);
+  if (trimmed.startsWith("{"))
+    return trimmed.endsWith("}") && trimmed.length > 1
+      ? trimmed.slice(1, -1)
+      : trimmed.slice(1);
+  if (trimmed.startsWith('"'))
+    return trimmed.endsWith('"') && trimmed.length > 1
+      ? trimmed.slice(1, -1)
+      : trimmed.slice(1);
   return trimmed;
 }
 const ACCENTS = {
@@ -129,9 +144,14 @@ export function detex(input) {
         /\\(aa|AA|ae|AE|oe|OE|ss|[oOlL])(?![a-zA-Z])\s*/g,
         (_, cmd) => TEX_LETTERS[cmd] ?? "",
       )
-      .replace(/\\([&_%#$])/g, "$1")
+      .replace(/\\([&_%#$"])/g, "$1")
+      .replace(/\\([{}])/g, (_, ch) =>
+        ch === "{" ? "\x00LB\x00" : "\x00RB\x00",
+      )
       .replace(/\\[a-zA-Z]+\s*/g, "")
       .replace(/[{}]/g, "")
+      .replace(/\x00LB\x00/g, "{")
+      .replace(/\x00RB\x00/g, "}")
       .replace(/\s+/g, " ")
       .trim()
   );
@@ -213,11 +233,12 @@ function formatAuthors(authors) {
    */
   const demoteParticle = (name) => {
     const [family = "", given = ""] = name.split(",").map((p) => p.trim());
-    const particle = family.match(
-      /^(van|von|de|del|della|di|da|le|la)\s+/i,
-    )?.[1];
+    const particleMatch = family.match(
+      /^((?:(?:van|von|de|del|della|der|den|het|te|ten|ter|di|da|le|la)\s+)+)(?=\S)/i,
+    );
+    const particle = particleMatch?.[1].trim();
     if (!particle || !given) return name;
-    return `${family.slice(particle.length).trim()}, ${given} ${particle}`;
+    return `${family.slice(particleMatch[1].length).trim()}, ${given} ${particle}`;
   };
   // The first author stays family-first; the rest flip to given-first.
   // A lone author keeps the bare family-first form Quarto emits
@@ -303,32 +324,34 @@ function monthName(raw) {
  * Quarto's output title-cased the .bib values: "SPARQL+Text Search" became
  * "SPARQL+text Search" and "a lot is happening" became "A lot is happening".
  */
+const SMALL_TITLE_WORDS = new Set([
+  "a",
+  "an",
+  "and",
+  "as",
+  "at",
+  "but",
+  "by",
+  "for",
+  "from",
+  "in",
+  "into",
+  "nor",
+  "of",
+  "on",
+  "or",
+  "over",
+  "per",
+  "the",
+  "to",
+  "up",
+  "via",
+  "with",
+  "yet",
+]);
+
 function titleCase(raw) {
-  const SMALL = new Set([
-    "a",
-    "an",
-    "and",
-    "as",
-    "at",
-    "but",
-    "by",
-    "for",
-    "from",
-    "in",
-    "into",
-    "nor",
-    "of",
-    "on",
-    "or",
-    "over",
-    "per",
-    "the",
-    "to",
-    "up",
-    "via",
-    "with",
-    "yet",
-  ]);
+  const SMALL = SMALL_TITLE_WORDS;
   const words = raw.split(/(\s+)/);
   // CSL capitalize-first also applies after a colon: "QLever: A Query Engine".
   // Indexed by word ordinal, not by position in `words` (which includes the
@@ -427,7 +450,8 @@ export function referenceDoi(entryHtml) {
 }
 
 /**
- * Render a reference the way the repository's Chicago author-date CSL does.
+ * Render a reference following the repository's `springer-basic-brackets.csl`
+ * author-year conventions calibrated against Quarto's pandoc-citeproc output.
  *
  * This is not a general CSL processor: it covers the fields these .bib files
  * actually use (author, year, title, journal/booktitle, volume, number, pages,
@@ -452,13 +476,14 @@ export function renderReference(entry, yearSuffix = "") {
   const containerless = !journal && !booktitle && Boolean(publisher);
   // @misc has neither container nor publisher: Quarto prints the title bare.
   const bare = entry.type === "misc" && !journal && !booktitle && !publisher;
+  const titlePunct = title && /[.?!]$/.test(title) ? "" : ".";
   const titleHtml = !title
     ? ""
     : containerless
-      ? `<em class="csl-title">${escapeHtml(title)}.</em>`
+      ? `<em class="csl-title">${escapeHtml(title)}${titlePunct}</em>`
       : bare
-        ? `${escapeHtml(title)}.`
-        : `“${escapeHtml(title)}.”`;
+        ? `${escapeHtml(title)}${titlePunct}`
+        : `“${escapeHtml(title)}${titlePunct}”`;
   const pieces = [];
   const add = (value) => {
     if (value) pieces.push(value);
@@ -467,7 +492,7 @@ export function renderReference(entry, yearSuffix = "") {
   const authorText = formatAuthors(authors);
   // A containerless entry has nothing to carry the date, so the month does.
   const authorLead = authorText.replace(/\.$/, "");
-  const yearText = escapeHtml(`${year}${yearSuffix}`);
+  const yearText = escapeHtml(year ? `${year}${yearSuffix}` : "n.d.");
   add(
     authorText
       ? `${escapeHtml(authorLead)}. ${yearText}.`
@@ -509,8 +534,8 @@ export function renderReference(entry, yearSuffix = "") {
       if (publisher) add(`${escapeHtml(publisher)}.`);
     } else {
       // Proceedings: title, series, month, pages, publisher.
-      add(`${container},`);
       const tail = [series, month, pageRange(pages)].filter(Boolean).join(", ");
+      add(`${container}${tail || publisher ? "," : "."}`);
       if (tail) add(`${escapeHtml(tail)}.`);
       else if (publisher) add(`${escapeHtml(publisher)}.`);
     }

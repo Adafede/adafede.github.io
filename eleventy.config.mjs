@@ -21,25 +21,34 @@ import {
   firstElement,
   htmlText as extractHtmlText,
 } from "./scripts/site/html.mjs";
+import { escapeHtml, parseBib } from "./src/lib/bib.mjs";
 import {
-  MONTHS,
-  detex,
-  escapeHtml,
-  inlineCitation,
-  parseAuthors,
-  parseBib,
-  referenceDoi,
-  renderReference,
-} from "./src/lib/bib.mjs";
+  extractReferencesList,
+  installCitationPlugin,
+} from "./src/lib/citations.mjs";
 import {
-  encodeHtmlEntities,
   obfuscateEmailHtml,
   obfuscateMailto,
   spellEmail,
 } from "./src/lib/email.mjs";
-import { truncateAtWord } from "./src/lib/frontmatter.mjs";
 import siteContent, { resetSiteContent } from "./src/eleventy/_data/sitecontent.js";
 import { buildJsonFeed } from "./src/lib/jsonFeed.mjs";
+import {
+  cssAttrEscape,
+  delimitedInlineRule,
+  describeTarget,
+  formatYear,
+  installPanelTabset,
+  isoDate,
+  markPdfLinks,
+  mergeRel,
+  monthDay,
+  orDescription,
+  plainText,
+  readableDate,
+  toDate,
+  toRfc822,
+} from "./src/lib/markdown.mjs";
 import { pruneRdfaPrefixes } from "./src/lib/prefixes.mjs";
 import { rdfaSafeRel } from "./src/lib/rdfaRel.mjs";
 
@@ -49,161 +58,7 @@ const SITE_HOST = "adafede.github.io";
 
 let bib = parseBib(readFileSync(BIB_PATH, "utf-8"));
 
-const MONTH_NAMES = MONTHS.map((m) => m[0].toUpperCase() + m.slice(1));
-
-/**
- * CiTO predicates are snake_case in the post sources (`[@cites_as_data:key]`)
- * and camelCase in the rendered `[cito:…]` spans, which is what Quarto's
- * filters/extract-cito.lua produced.
- */
-const CITO_CANONICAL = {
-  cites: "cites",
-  cites_as_recommended_reading: "citesAsRecommendedReading",
-  cites_as_data_source: "citesAsDataSource",
-  cites_as_motivational_work: "citesAsMotivationalWork",
-  uses_method_in: "usesMethodIn",
-  uses_dataset: "usesDataset",
-  obtains_background_from: "obtainsBackgroundFrom",
-  is_supplemented_by: "isSupplementedBy",
-  is_supplement_to: "isSupplementTo",
-  is_continued_by: "isContinuedBy",
-  agrees_with: "agreesWith",
-  disagrees_with: "disagreesWith",
-  has_version: "hasVersion",
-  concludes: "concludes",
-  criticizes: "criticizes",
-  documents: "documents",
-  discusses: "discusses",
-  mentions: "mentions",
-  refutes: "refutes",
-  replicates: "replicates",
-  retracts: "retracts",
-  reviews: "reviews",
-  corrects: "corrects",
-  disputes: "disputes",
-  extends: "extends",
-  updates: "updates",
-  continues: "continues",
-  forks: "forks",
-};
-
-const citoPredicate = (name) =>
-  CITO_CANONICAL[name.toLowerCase()] ??
-  // Unknown predicates fall back to camelCase, which is the general rule.
-  name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-
-/**
- * The post citing itself.
- *
- * Quarto minted the post DOI and wrote a matching BibTeX entry into
- * references.bib before rendering, so every post cited itself. There is no
- * prerender step here, so the entry is synthesised from the frontmatter.
- * Matches what Quarto's filters/extract-cito.lua produced.
- */
-function selfCitation(fm) {
-  if (!fm.title || !fm.doi || !fm.pubDate) return null;
-  const date = new Date(fm.pubDate);
-  if (Number.isNaN(date.valueOf())) return null;
-
-  const names = (fm.authors ?? []).map((a) => a?.name).filter(Boolean);
-  const first = names[0] ?? "Adriano Rutz";
-  const family = first.trim().split(/\s+/).pop().toLowerCase();
-
-  return {
-    key: `${family}${date.getUTCFullYear()}`,
-    type: "article",
-    fields: {
-      author: names.join(" and "),
-      year: String(date.getUTCFullYear()),
-      month: `${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCDate()}`,
-      title: String(fm.title),
-      doi: String(fm.doi),
-      url: `https://doi.org/${fm.doi}`,
-    },
-  };
-}
-
-/** CSL year disambiguation across the full author list. */
-function yearSuffixes(keys, entries) {
-  const out = new Map();
-  const groups = new Map();
-  for (const key of keys) {
-    const entry = entries.get(key);
-    if (!entry) continue;
-    const author = parseAuthors(entry.fields.author ?? "").join(";");
-    const year = detex(entry.fields.year ?? "");
-    if (!author || !year) continue;
-    const group = `${author}|${year}`;
-    groups.set(group, [...(groups.get(group) ?? []), key]);
-  }
-  const letters = "abcdefghijklmnopqrstuvwxyz";
-  for (const [, group] of groups) {
-    if (group.length < 2) continue;
-    const ordered = [...group].sort((a, b) =>
-      detex(entries.get(a)?.fields.title ?? "").localeCompare(
-        detex(entries.get(b)?.fields.title ?? ""),
-      ),
-    );
-    ordered.forEach((key, i) => out.set(key, letters[i]));
-  }
-  return out;
-}
-
-/**
- * Coerce a frontmatter date to a Date.
- *
- * One Quarto source uses a partial date (`date: 2019-03`), which `new Date()`
- * rejects. An empty month takes it as the first of the month,
- * so this matches rather than emitting an invalid date.
- */
-const toDate = (value) => {
-  if (value instanceof Date) return value;
-  // An empty value means "now", so `{{ '' | year }}` renders the current year.
-  const text = String(value ?? "").trim() || new Date().toISOString();
-  // A bare ISO date has to be pinned to UTC or it parses as local midnight and
-  // can shift a day either side of the date boundary.
-  if (/^\d{4}-\d{2}$/.test(text)) return new Date(`${text}-01T00:00:00Z`);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new Date(`${text}T00:00:00Z`);
-  const d = new Date(text);
-  return d;
-};
-
-// --- superscript & subscript ------------------------------------------------
-
-/**
- * Pandoc's `^2^` superscript and `~2~` subscript, which markdown-it has no
- * built-in rule for. Anchored like Pandoc: no whitespace inside the pair.
- */
-function delimitedInlineRule(mdi, markerCode, markerChar, name, tag) {
-  mdi.inline.ruler.before("emphasis", name, (state, silent) => {
-    const start = state.pos;
-    const max = state.posMax;
-    if (state.src.charCodeAt(start) !== markerCode) return false;
-    if (state.src[start + 1] === undefined || /\s/.test(state.src[start + 1]))
-      return false;
-
-    let pos = start + 1;
-    while (pos < max) {
-      const ch = state.src[pos];
-      if (ch === markerChar) break;
-      if (/\s/.test(ch) || ch === undefined) return false;
-      pos++;
-    }
-    if (pos >= max || pos === start + 1) return false;
-
-    if (!silent) {
-      const token = state.push(name, "", 0);
-      token.content = state.src.slice(start + 1, pos);
-    }
-    state.pos = pos + 1;
-    return true;
-  });
-
-  mdi.renderer.rules[name] = (tokens, idx) =>
-    `<${tag}>${escapeHtml(tokens[idx].content)}</${tag}>`;
-}
-
-export const md = markdownIt({ html: true, linkify: false, typographer: false });
+const md = markdownIt({ html: true, linkify: false, typographer: false });
 delimitedInlineRule(md, 0x5e, "^", "superscript", "sup");
 delimitedInlineRule(md, 0x7e, "~", "subscript", "sub");
 
@@ -220,262 +75,8 @@ inlineMd.renderInline("https://example.org");
 
 const rawIncludeCache = new Map();
 
-// --- panel tabsets -----------------------------------------------------------
-
-/**
- * Turns a Quarto panel-tabset into a set of tabs that work without JavaScript.
- *
- * Quarto's is a script that moves DOM between panes. This site ships none, so
- * the tabs are built from radio inputs and CSS: the checked state is the only
- * state there is, and the stylesheet does the rest. A reader with scripts
- * blocked gets the same working tabs as everyone else.
- *
- * The panels are ordinary content, not ARIA tabpanels. Real `role="tablist"`
- * markup without the script that implements arrow-key navigation and
- * `aria-selected` would advertise behaviour that does not exist, which is worse
- * than not claiming it. What is here is a labelled radio group, which is
- * keyboard-operable and announced correctly, controlling a region that is
- * simply shown or hidden.
- */
-const PANEL_LANGS = {
-  english: "en",
-  francais: "fr",
-  français: "fr",
-  french: "fr",
-  deutsch: "de",
-  german: "de",
-  italiano: "it",
-  italian: "it",
-  espanol: "es",
-  español: "es",
-  spanish: "es",
-};
-
-function resolvePanelLang(label) {
-  const lower = String(label ?? "")
-    .trim()
-    .toLowerCase();
-  if (/^[a-z]{2}$/.test(lower)) return lower;
-  return PANEL_LANGS[lower] ?? "";
-}
-
-md.block.ruler.before(
-  "fence",
-  "panel_tabset",
-  (state, startLine, endLine, silent) => {
-    const start = state.bMarks[startLine] + state.tShift[startLine];
-    const max = state.eMarks[startLine];
-    if (state.src.slice(start, max).trim() !== "::: {.panel-tabset}")
-      return false;
-    if (silent) return true;
-
-    // Collect until the closing fence.
-    let nextLine = startLine;
-    let closed = false;
-    while (nextLine + 1 < endLine) {
-      nextLine++;
-      const from = state.bMarks[nextLine] + state.tShift[nextLine];
-      const to = state.eMarks[nextLine];
-      if (state.src.slice(from, to).trim() === ":::") {
-        closed = true;
-        break;
-      }
-    }
-    if (!closed) return false;
-
-    // Split the block at its `### Label` headings; each becomes one tab.
-    const lines = [];
-    for (let i = startLine + 1; i < nextLine; i++) {
-      lines.push(state.src.slice(state.bMarks[i], state.eMarks[i]));
-    }
-
-    const panels = [];
-    let current = null;
-    for (const line of lines) {
-      const heading = /^\s*###\s+(.+?)\s*$/.exec(line);
-      if (heading) {
-        current = { label: heading[1].trim(), lines: [] };
-        panels.push(current);
-      } else if (current) {
-        current.lines.push(line);
-      }
-    }
-    if (panels.length === 0) return false;
-
-    const slug = (label) =>
-      label
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "panel";
-
-    const html = [];
-    html.push('<div class="tabset">');
-    html.push('<fieldset class="tabset__tabs">');
-    html.push('<legend class="tabset__legend">Language</legend>');
-    panels.forEach((panel, index) => {
-      const id = `tabset-${startLine}-${index + 1}-${slug(panel.label)}`;
-      const lang = resolvePanelLang(panel.label);
-      const langAttr = lang ? ` lang="${escapeHtml(lang)}"` : "";
-      html.push(
-        `<input class="tabset__radio tabset__radio--${index + 1}" type="radio" name="tabset-${startLine}" id="${id}"${index === 0 ? " checked" : ""}>`,
-      );
-      html.push(
-        `<label class="tabset__tab tabset__tab--${index + 1}" for="${id}"${langAttr}>${escapeHtml(panel.label)}</label>`,
-      );
-    });
-    html.push("</fieldset>");
-    html.push('<div class="tabset__panels">');
-    for (const [index, panel] of panels.entries()) {
-      const lang = resolvePanelLang(panel.label);
-      const langAttr = lang ? ` lang="${escapeHtml(lang)}"` : "";
-      html.push(
-        `<section class="tabset__panel tabset__panel--${index + 1}"${langAttr}>`,
-      );
-      html.push(md.render(panel.lines.join("\n"), state.env));
-      html.push("</section>");
-    }
-    html.push("</div>");
-    html.push("</div>");
-
-    state.line = nextLine + 1;
-    const token = state.push("html_block", "", 0);
-    token.content = html.join("\n");
-    token.block = true;
-    return true;
-  },
-);
-
-// --- citations -------------------------------------------------------------
-
-md.inline.ruler.before("html_inline", "cito_citation", (state, silent) => {
-  if (
-    state.src.charCodeAt(state.pos) !== 0x5b /* [ */ ||
-    state.src.charCodeAt(state.pos + 1) !== 0x40 /* @ */
-  )
-    return false;
-  const close = state.src.indexOf("]", state.pos + 2);
-  if (close === -1) return false;
-  const inner = state.src.slice(state.pos + 1, close);
-  if (inner.includes("[")) return false;
-
-  const items = inner
-    .split(";")
-    .map((part) => part.trim().replace(/^@/, ""))
-    .filter(Boolean)
-    .map((item) => {
-      const colon = item.indexOf(":");
-      const hasPredicate =
-        colon > 0 && /^[a-z_]+$/i.test(item.slice(0, colon).trim());
-      const predicate = hasPredicate ? item.slice(0, colon).trim() : null;
-      const key = (hasPredicate ? item.slice(colon + 1) : item).trim();
-      return { key, predicate };
-    })
-    .filter((item) => Boolean(item.key));
-
-  if (!items.length) return false;
-
-  if (!silent) {
-    const token = state.push("cito_citation", "", 0);
-    token.meta = items;
-    state.env.cito ??= new Map();
-    for (const item of items) {
-      if (!state.env.cito.has(item.key)) state.env.cito.set(item.key, new Set());
-      if (item.predicate) state.env.cito.get(item.key).add(item.predicate);
-    }
-  }
-
-  state.pos = close + 1;
-  return true;
-});
-
-md.renderer.rules.cito_citation = (tokens, idx, _opts, env) => {
-  const entries = env?.bibEntries ?? bib;
-  const suffixes = env?.yearSuffixes;
-  const byKey = new Map();
-  for (const item of tokens[idx].meta) {
-    if (!byKey.has(item.key)) byKey.set(item.key, new Set());
-    if (item.predicate) byKey.get(item.key).add(citoPredicate(item.predicate));
-  }
-  const keys = [...byKey.keys()];
-  const links = keys
-    .map((key) => {
-      const preds = byKey.get(key);
-      const prop = preds.size
-        ? [...preds].map((p) => `cito:${p}`).join(" ")
-        : "cito:cites";
-      const safeKey = escapeHtml(key);
-      const label = escapeHtml(
-        inlineCitation(entries.get(key), suffixes?.get(key) ?? ""),
-      );
-      return `<a href="#ref-${safeKey}" role="doc-biblioref" property="${escapeHtml(prop)}" resource="#ref-${safeKey}">${label}</a>`;
-    })
-    .join("; ");
-  return `<span class="citation" data-cites="${escapeHtml(keys.join(" "))}">(${links})</span>`;
-};
-
-md.core.ruler.push("eleventy_references", (state) => {
-  const cited = state.env.cito;
-  if (!cited || !cited.size) return;
-
-  // Per-document view, so one post's self-citation cannot leak into another.
-  const entries = new Map(bib);
-  const self = selfCitation(state.env.frontmatter ?? {});
-  if (self) entries.set(self.key, self);
-
-  const keys = [...cited.keys()].sort((a, b) =>
-    inlineCitation(entries.get(a)).localeCompare(
-      inlineCitation(entries.get(b)),
-    ),
-  );
-  const suffixes = yearSuffixes(keys, entries);
-  state.env.bibEntries = entries;
-  state.env.yearSuffixes = suffixes;
-
-  const html = keys
-    .map((key) => {
-      const predicates = [
-        ...new Set([...(cited.get(key) ?? [])].map(citoPredicate)),
-      ].sort();
-      const resolved = entries.get(key) ?? { key, type: "misc", fields: {} };
-      const doiAttr = resolved.fields?.doi
-        ? ` resource="https://doi.org/${escapeHtml(resolved.fields.doi)}"`
-        : // No DOI: name the entry by its anchor, the IRI the in-text
-          // citations already point at, instead of an unlinked blank node.
-          ` resource="#ref-${escapeHtml(key)}"`;
-      const citoProp = predicates.length
-        ? ` property="${escapeHtml(predicates.map((p) => `cito:${p}`).join(" "))}"`
-        : "";
-      const cito = predicates.length
-        ? `<span class="cito"> [cito:${escapeHtml(predicates.join(","))}]</span>`
-        : "";
-      const entry = renderReference(resolved, suffixes.get(key) ?? "");
-      return `<div class="csl-entry" id="ref-${escapeHtml(key)}" role="listitem"${citoProp} typeof="ScholarlyArticle"${doiAttr}>${entry}${cito}</div>`;
-    })
-    .join("");
-
-  state.env.references = html;
-});
-
-function mergeRel(attrs, extraTokens) {
-  const relRe = /\srel=(["'])([^"']*)\1/i;
-  const match = attrs.match(relRe);
-  if (!match) return `${attrs} rel="${extraTokens.join(" ")}"`;
-  const existing = match[2].split(/\s+/).filter(Boolean);
-  const combined = [...new Set([...existing, ...extraTokens])].join(" ");
-  return attrs.replace(relRe, ` rel="${combined}"`);
-}
-
-export function describeTarget(href) {
-  try {
-    const u = new URL(href, `https://${SITE_HOST}`);
-    if (/\.pdf$/i.test(u.pathname)) return "PDF";
-    if (u.hostname !== SITE_HOST) return "external page";
-    if (u.pathname === "/") return "home page";
-    return "internal page";
-  } catch {
-    return /\.pdf$/i.test(href) ? "PDF" : "external page";
-  }
-}
+installPanelTabset(md);
+installCitationPlugin(md, () => bib);
 
 export default function (eleventyConfig) {
   eleventyConfig.setQuietMode(true);
@@ -562,7 +163,6 @@ export default function (eleventyConfig) {
       } catch {
         return tag;
       }
-      if (url.protocol !== "http:" && url.protocol !== "https:") return tag;
       if (url.hostname === SITE_HOST) return tag;
 
       let nextAttrs = mergeRel(attrs, ["noopener", "noreferrer"]);
@@ -628,9 +228,7 @@ export default function (eleventyConfig) {
     const articles = siteContent().articles();
     return ARTICLE_GROUPS.map((group) => ({
       ...group,
-      items: articles
-        .filter((a) => a.data.group === group.key)
-        .sort((a, b) => toDate(b.data.date) - toDate(a.data.date)),
+      items: articles.filter((a) => a.data.group === group.key),
     }));
   });
 
@@ -681,22 +279,6 @@ export default function (eleventyConfig) {
     );
   }
 
-  function markPdfLinks(html) {
-    return String(html ?? "").replace(
-      /<a\b([^>]*?)href="([^"]*\.pdf(?:[?#][^"]*)?)"([^>]*)>([\s\S]*?)<\/a>/gi,
-      (_match, before, href, after, text) => {
-        const rawAttrs = `${before}href="${href}"${after}`;
-        let attrs = mergeRel(rawAttrs, ["noopener", "noreferrer"]);
-        if (!/\btarget=/i.test(attrs)) attrs += ' target="_blank"';
-
-        const saysPdf = /\bpdf\b/i.test(stripTags(text));
-        const label = saysPdf ? "" : '<span class="link-format"> (PDF)</span>';
-
-        return `<a${attrs}>${text}${label}</a>`;
-      },
-    );
-  }
-
   eleventyConfig.addFilter("inlineMarkdown", (value) => {
     if (!value) return "";
     const key = String(value);
@@ -729,43 +311,8 @@ export default function (eleventyConfig) {
         : `${html}\n${block}`;
     }
 
-    // The DOIs in the reference list, lifted back out of the rendered block.
-    // This is Quarto's `_references`, and it is the only place a feed reader can
-    // get from a post to the papers behind it.
-    //
-    // Scoped to the bibliography rather than the whole body on purpose: a DOI
-    // linked in passing is not a reference, and listing it as one turns the
-    // feed's citation list into a list of everything the post ever mentioned.
-    //
-    // Each reference also carries its CiTO predicates — the `[cito:…]` spans
-    // inside the entry. Quarto's postrender injected those into the RSS feed
-    // before converting it to JSON, so a reader parsing `_references` has always
-    // been able to see how a post uses a paper. Dropping them here would quietly
-    // delete that annotation.
-    const references = [];
     const bibliography = env.references || "";
-    const ownDoi = String(frontmatter.doi || "").toLowerCase();
-    const entryRe = /<div class="csl-entry"[^>]*>([\s\S]*?)<\/div>/g;
-    for (const match of bibliography.matchAll(entryRe)) {
-      const entry = match[1];
-      const doi = referenceDoi(entry);
-      if (!doi) continue;
-      // A post that lists itself among its own references is not a reference.
-      // Quarto drops the self-citation here, and a feed that reports one back to
-      // the reader as "this post cites this post" reads as a bug.
-      if (doi.toLowerCase() === ownDoi) continue;
-      if (references.some((r) => r.doi === doi)) continue;
-      const ref = { url: `https://doi.org/${doi}`, doi };
-      const cito = [];
-      for (const c of entry.matchAll(/\[cito:([^\]]+)\]/g)) {
-        for (const p of c[1].split(",")) {
-          const t = p.trim();
-          if (t && !cito.includes(t)) cito.push(t);
-        }
-      }
-      if (cito.length) ref.cito = cito;
-      references.push(ref);
-    }
+    const references = extractReferencesList(bibliography, frontmatter.doi);
 
     const result = {
       html,
@@ -819,11 +366,7 @@ export default function (eleventyConfig) {
     encodeURIComponent(String(value ?? "")),
   );
 
-  eleventyConfig.addFilter("cssAttrEscape", (value) =>
-    String(value ?? "")
-      .replace(/\\/g, "\\\\")
-      .replace(/"/g, '\\"'),
-  );
+  eleventyConfig.addFilter("cssAttrEscape", cssAttrEscape);
 
   /**
    * The first `count` items of an array.
@@ -835,22 +378,12 @@ export default function (eleventyConfig) {
     count ? items.slice(0, count) : items,
   );
 
-  eleventyConfig.addFilter("readableDate", (value) => {
-    const d = toDate(value);
-    return Number.isNaN(d.valueOf()) ? "" : d.toISOString().slice(0, 10);
-  });
+  eleventyConfig.addFilter("readableDate", readableDate);
   /** `2026-02-11` -> `02-11`, for the timeline's date column. */
-  eleventyConfig.addFilter("monthDay", (value) => {
-    const d = toDate(value);
-    // Slice the *formatted* day, not the ISO timestamp: toISOString() returns
-    // `2026-02-11T00:00:00.000Z`, so .slice(5) on it yields the whole tail.
-    return Number.isNaN(d.valueOf()) ? "" : d.toISOString().slice(5, 10);
-  });
-  eleventyConfig.addFilter("year", (value) => toDate(value).getUTCFullYear());
-  eleventyConfig.addFilter("isoDate", (value) => toDate(value).toISOString());
-  eleventyConfig.addFilter("toRfc822", (value) =>
-    new Date(toDate(value)).toUTCString(),
-  );
+  eleventyConfig.addFilter("monthDay", monthDay);
+  eleventyConfig.addFilter("year", formatYear);
+  eleventyConfig.addFilter("isoDate", isoDate);
+  eleventyConfig.addFilter("toRfc822", toRfc822);
   eleventyConfig.addFilter("stripTags", (html) => stripTags(html));
 
   // Nunjucks has no `map`, so the operations a component would do inline are
@@ -998,8 +531,6 @@ export default function (eleventyConfig) {
    * manipulation technique and can act on the whole site. Every visitor gets
    * byte-identical markup.
    */
-  eleventyConfig.addFilter("obfuscate", encodeHtmlEntities);
-
   /**
    * Encode a full `mailto:<email>` URI as HTML entities so the `mailto:` scheme
    * itself never appears in plaintext in the raw HTML.
@@ -1050,19 +581,7 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("plainText", (value) => {
     const key = String(value ?? "");
     if (plainTextCache.has(key)) return plainTextCache.get(key);
-    const markdown = key
-      .replace(/<https?:\/\/[^>\s]+>/gi, " ")
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links
-      .replace(/[*_`]/g, ""); // emphasis and code markers
-    // Quotes and apostrophes are kept: Nunjucks escapes the attribute once, and
-    // stripping them turned "l'acquisition" into "lacquisition".
-    // check-document.mjs fails the build on any double-escaped text.
-    const text = extractHtmlText(markdown)
-      .replace(/\s+/g, " ")
-      .trim();
-    // Roughly what a search result will show; the rest is truncated by the
-    // consumer anyway, and a description that fits is one that gets read.
-    const out = truncateAtWord(text, 300);
+    const out = plainText(key);
     plainTextCache.set(key, out);
     return out;
   });
@@ -1073,16 +592,7 @@ export default function (eleventyConfig) {
    * A filter rather than a template expression because Nunjucks reads the `?`
    * of a ternary as part of its own syntax.
    */
-  eleventyConfig.addFilter("orDescription", (abstract, data) => {
-    if (abstract) return abstract;
-    const parts = [`${data.title}.`];
-    if (data.venue) parts.push(`Published in ${data.venue}.`);
-    if (data.authors?.length) {
-      parts.push(`Authors: ${data.authors.map((a) => a.name).join(", ")}.`);
-    }
-    if (data.tags?.length) parts.push(`Topics: ${data.tags.join(", ")}.`);
-    return truncateAtWord(parts.join(" "), 300);
-  });
+  eleventyConfig.addFilter("orDescription", orDescription);
 
   /**
    * Resolve an author's affiliation id to its record, so templates can show the
