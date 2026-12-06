@@ -115,23 +115,32 @@ local function latex_text(text)
   return replace_unicode(escaped)
 end
 
+local function bookmark_text(text)
+  local clean = text:gsub("\226\134\146", "->")
+  clean = clean:gsub("\226\128[\147\148]", "-")
+  return (clean:gsub("[\\{}#$%%&_~^]", function(char)
+    return latex_escapes[char]
+  end))
+end
+
 function Header(el)
   local text = pandoc.utils.stringify(el.content)
   local escaped = latex_text(text)
+  local bookmark = bookmark_text(text)
   local latex
   if el.level <= 2 then
-    latex = '\\cvsection{' .. escaped .. '}'
     section_count = section_count + 1
-    latex = latex .. '\\pdfbookmark[0]{' .. escaped .. '}{cvsection' .. section_count .. '}'
+    latex = '\\pdfbookmark[0]{' .. bookmark .. '}{cvsection' .. section_count .. '}'
+      .. '\\cvsection{' .. escaped .. '}'
   else
     local title, date = text:match("^(.-)%s*%((%d%d%d%d[^()]*)%)$")
     title = latex_text(title or text)
     date = latex_text(date or "")
-    latex = '\\cventry{' .. title .. '}{' .. date .. '}'
     entry_count = entry_count + 1
-    latex = latex .. '\\pdfbookmark[1]{' .. escaped .. '}{cventry' .. entry_count .. '}'
+    latex = '\\pdfbookmark[1]{' .. bookmark .. '}{cventry' .. entry_count .. '}'
+      .. '\\cventry{' .. title .. '}{' .. date .. '}'
   end
-  return pandoc.RawInline('latex', latex)
+  return pandoc.RawBlock('latex', latex)
 end
 
 -- Deliberately no `Str` handler here, though body text has the same font

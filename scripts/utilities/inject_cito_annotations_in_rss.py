@@ -1,10 +1,6 @@
-"""
-CiTO annotation injector for RSS feeds.
+"""CiTO annotation injector for RSS feeds."""
 
-Injects CiTO (Citation Typing Ontology) annotations into RSS feed item
-descriptions, specifically into bibliography entries.
-Uses the refactored infrastructure layer.
-"""
+from __future__ import annotations
 
 import sys
 from collections.abc import Iterable, Mapping

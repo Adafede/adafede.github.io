@@ -13,25 +13,27 @@ local function meta_citation_properties (meta)
 end
 
 local function cito_properties(cite_id)
+  if not citation_properties then return {} end
   local props = citation_properties[cite_id]
   if not props then return {} end
 
-  -- remove duplicates
+  -- remove duplicates by stringified property name
   local deduplicated_props = List()
   local seen = {}
   for _, prop in ipairs(props) do
-    if not seen[prop] then
-      deduplicated_props:insert(prop)
-      seen[prop] = true
+    local key = utils.stringify(prop)
+    if not seen[key] then
+      deduplicated_props:insert(key)
+      seen[key] = true
     end
   end
 
-  return List(deduplicated_props):map(
+  return deduplicated_props:map(
     function (x)
       return pandoc.Strong{
         pandoc.Space(),
         pandoc.Str '[cito:',
-        pandoc.Str(utils.stringify(x)),
+        pandoc.Str(x),
         pandoc.Str ']'
       }
     end

@@ -51,15 +51,21 @@ class GeoCache:
         self._load()
 
     def _load(self) -> None:
-        """Load cache from disk."""
+        """Load cache from disk; fail loudly if an existing cache is corrupt."""
         if self.cache_path.exists():
             try:
                 with self.cache_path.open("r", encoding="utf-8") as f:
-                    self.cache = json.load(f)
-                logger.info(f"Loaded geocache with {len(self.cache)} locations")
-            except (OSError, json.JSONDecodeError):
-                logger.warning("Failed to load cache")
-                self.cache = {}
+                    loaded = json.load(f)
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Corrupt geocache JSON in {self.cache_path}: {exc}",
+                ) from exc
+            if not isinstance(loaded, dict):
+                raise ValueError(
+                    f"Geocache in {self.cache_path} must be a JSON object",
+                )
+            self.cache = loaded
+            logger.info(f"Loaded geocache with {len(self.cache)} locations")
         else:
             self.cache = {}
             # Ensure cache directory exists
@@ -205,7 +211,7 @@ def extract_talks_metadata(
             if coords:
                 lat, lon = coords
                 locations_with_meta.append((lat, lon, meta))
-                logger.debug(f"✓ Processed {qmd_file.name}: {location}")
+                logger.debug(f"Processed {qmd_file.name}: {location}")
 
         except (OSError, AttributeError, ValueError):
             logger.error(f"Failed to process {qmd_file.name}")
@@ -298,7 +304,7 @@ def generate_map(
     # Save map
     output_path.parent.mkdir(parents=True, exist_ok=True)
     _ = m.save(str(output_path))
-    logger.info(f"✓ Map saved to {output_path}")
+    logger.info(f"Map saved to {output_path}")
 
 
 def talkmap(
@@ -317,13 +323,13 @@ def talkmap(
         user_agent: User agent for geocoding API
         sleep_seconds: Sleep time between API calls
     """
-    logger.info("=" * 80)
     logger.info("Generating talk map")
-    logger.info("=" * 80)
 
     # Initialize components
     yaml_loader = YamlLoader()
-    cache = GeoCache(Path(cache_file))
+    raw_cache = Path(cache_file)
+    resolved_cache = raw_cache if raw_cache.is_absolute() else PROJECT_ROOT / raw_cache
+    cache = GeoCache(resolved_cache)
     geocoder = Nominatim(user_agent=user_agent)
 
     # Process talks
@@ -349,9 +355,7 @@ def talkmap(
     # Generate map
     if locations:
         generate_map(locations, PROJECT_ROOT / output_map)
-        logger.info("=" * 80)
         logger.info("Talk map generation complete")
-        logger.info("=" * 80)
     else:
         logger.warning("No locations found - map not generated")
 

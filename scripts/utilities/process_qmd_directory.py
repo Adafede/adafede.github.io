@@ -1,10 +1,6 @@
-"""
-QMD directory processor.
+"""QMD directory processor."""
 
-Processes QMD files in a directory pattern and injects ROR links and
-author metadata (ORCID icons, Scholia links) into corresponding HTML files.
-Uses the refactored service architecture.
-"""
+from __future__ import annotations
 
 import sys
 from pathlib import Path
@@ -49,7 +45,7 @@ def process_qmd_directory(qmd_glob: str) -> None:
     html_processor = HtmlProcessor()
     yaml_loader = YamlLoader()
 
-    ror_service = RorService(fs, html_processor, yaml_loader)
+    ror_service = RorService(html_processor, yaml_loader)
     author_service = AuthorService(fs, html_processor, yaml_loader)
 
     processed = 0

@@ -1,8 +1,6 @@
-"""Pandoc PDF generator for QMD posts.
+"""Pandoc PDF generator for QMD posts."""
 
-Converts markdown files to PDF using Pandoc with bibliography processing
-and CiTO filters.
-"""
+from __future__ import annotations
 
 import subprocess
 import sys
@@ -55,25 +53,31 @@ def convert_md_to_pdf(md_path: Path, pdf_path: Path) -> bool:
     logger.debug(f"Running: {' '.join(cmd)}")
 
     try:
-        _ = subprocess.run(cmd, check=True, capture_output=True, text=True)
-        logger.info(f"✓ Generated PDF: {pdf_path.name}")
+        _ = subprocess.run(
+            cmd,
+            cwd=PROJECT_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        logger.info(f"Generated PDF: {pdf_path.name}")
         return True
     except subprocess.CalledProcessError as e:
-        logger.error(f"✗ Pandoc failed for {md_path.name}: {e.stderr}")
+        logger.error(f"Pandoc failed for {md_path.name}: {e.stderr}")
         return False
     except FileNotFoundError:
         logger.error("Pandoc not found. Please install Pandoc.")
         return False
 
 
-def run_pandoc_for_all_qmds() -> None:
-    """Convert all QMD posts' generated Markdown to PDF via Pandoc."""
+def run_pandoc_for_all_qmds() -> int:
+    """Convert all QMD posts' generated Markdown to PDF via Pandoc; return fail count."""
     fs = FileSystem(PROJECT_ROOT)
 
     qmd_files = fs.find_posts("posts")
     if not qmd_files:
         logger.warning(f"No QMD files found in {POSTS_DIR}")
-        return
+        return 0
 
     logger.info(f"Converting {len(qmd_files)} posts to PDF")
 
@@ -97,19 +101,23 @@ def run_pandoc_for_all_qmds() -> None:
             continue
 
         # Fix ../images/... → _site/images/... before converting
-        fix_image_paths_in_md(md_path)
+        bak_path = fix_image_paths_in_md(md_path)
+        try:
+            if convert_md_to_pdf(md_path, pdf_path):
+                success_count += 1
+            else:
+                fail_count += 1
+        finally:
+            if bak_path is not None:
+                bak_path.unlink(missing_ok=True)
 
-        if convert_md_to_pdf(md_path, pdf_path):
-            success_count += 1
-        else:
-            fail_count += 1
-
-    logger.info("=" * 60)
-    logger.info("PDF Generation Summary:")
-    logger.info(f"  Success: {success_count}")
-    logger.info(f"  Skipped: {skip_count} (markdown not found)")
-    logger.info(f"  Failed:  {fail_count}")
-    logger.info("=" * 60)
+    logger.info(
+        "PDF generation summary: success=%s, skipped=%s, failed=%s",
+        success_count,
+        skip_count,
+        fail_count,
+    )
+    return fail_count
 
 
 if __name__ == "__main__":

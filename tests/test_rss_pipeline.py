@@ -209,3 +209,39 @@ def test_rss_listing_excludes_listing_pages() -> None:
         assert "listing" not in item_meta, (
             f"Listing page {qmd_path} must not be included in rss.qmd"
         )
+
+
+def test_convert_rss_to_json_feed_omits_absent_date_modified_and_extracts_secondary_doi(
+    tmp_path: Path,
+):
+    rss = tmp_path / "rss.xml"
+    rss_xml = SAMPLE_RSS.replace(
+        '<div id="refs">\n          <div id="ref-smith2020" class="csl-entry">Smith citation.</div>',
+        '<div id="refs" class="references">\n          <div id="ref-smith2020" class="csl-entry">'
+        '<a href="https://example.org/preprint">Preprint</a> '
+        '<a href="http://dx.doi.org/10.1000/second-link">DOI</a>'
+        '<span class="cito"> [cito:cites]</span>'
+        "</div>",
+    )
+    _ = rss.write_text(rss_xml, encoding="utf-8")
+    json_path = tmp_path / "feed.json"
+
+    convert_rss_to_json_feed(rss, json_path)
+
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    item = data["items"][0]
+    assert "date_modified" not in item
+    assert [ref["doi"] for ref in item["_references"]] == ["10.1000/second-link"]
+
+
+def test_xml_parser_raises_on_corrupt_xml_by_default(tmp_path: Path):
+    import pytest
+    from lxml import etree
+
+    from scripts.infrastructure.xml_parser import XmlParser
+
+    bad_xml = tmp_path / "bad.xml"
+    _ = bad_xml.write_text("<rss><channel><item></rss>", encoding="utf-8")
+
+    with pytest.raises(etree.XMLSyntaxError):
+        XmlParser.parse(str(bad_xml), parser=XmlParser.new_parser())

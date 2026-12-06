@@ -6,8 +6,10 @@ interactive SVG circle packing diagram for Quarto notebooks.
 
 from __future__ import annotations
 
+import html
 import json
 import math
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -21,20 +23,6 @@ import matplotlib.colors as mcolors
 if TYPE_CHECKING:
     # Type stubs for untyped third-party libraries
     from matplotlib.colors import Colormap
-
-    class Circle:
-        """Type stub for circlify.Circle at type-checking time."""
-
-        def __init__(self, x: float = 0, y: float = 0, r: float = 0) -> None:
-            self.x = x
-            self.y = y
-            self.r = r
-            self.ex = {}
-
-        x: float
-        y: float
-        r: float
-        ex: dict[str, float | str] | str
 
     class _Circle(Protocol):
         """Protocol for circlify Circle objects."""
@@ -53,7 +41,6 @@ if TYPE_CHECKING:
             *,
             show_enclosure: bool = False,
             target_enclosure: _Circle | None = None,
-            **kwargs: object,
         ) -> list[_Circle]: ...
 
     circlify: _CirclifyModule
@@ -81,29 +68,22 @@ from scripts.site.build_expertise import ink_for
 
 logger = get_logger(__name__)
 
-# Constants
+DEFAULT_VIEW_BOX = 640
 DEFAULT_TARGET_QID = "Q97455964"
 DEFAULT_SCALE_POWER = 2.0
 DEFAULT_LIMIT = 16
-DEFAULT_VIEW_BOX = 640
-DEFAULT_MAP_HEIGHT = 600
 DEFAULT_USER_AGENT = "CirclePackingGenerator/1.0"
 QLEVER_API_URL = "https://qlever.dev/api/wikidata"
+_QID_RE = re.compile(r"^Q\d+$")
 
 
 # SPARQL Fetching and Parsing
 
 
 def build_sparql_query(target_qid: str, limit: int = 16) -> str:
-    """Build SPARQL query string for topic expertise scores.
-
-    Args:
-        target_qid: Wikidata QID for the target entity
-        limit: Max number of topics to retrieve
-
-    Returns:
-        Formatted SPARQL query string
-    """
+    """Build SPARQL query string for topic expertise scores."""
+    if not _QID_RE.match(target_qid):
+        raise ValueError(f"Invalid Wikidata QID: {target_qid!r}")
     return f"""
     PREFIX wdt: <http://www.wikidata.org/prop/direct/>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -143,10 +123,10 @@ def fetch_topic_scores(
     req = urllib.request.Request(url, headers={"User-Agent": user_agent})
 
     try:
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=60) as response:
             raw_data = json.loads(response.read().decode())
             return raw_data.get("results", {}).get("bindings", [])
-    except (urllib.error.URLError, json.JSONDecodeError) as e:
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
         logger.error(f"Failed to fetch data for {target_qid}: {e}")
         return []
 
@@ -195,7 +175,6 @@ def process_items(
 def compute_text_styling(
     label: str,
     r: float,
-    _score: float,  # unused, kept for API compatibility
     rank_norm: float,
     cmap: mcolors.Colormap,
 ) -> tuple[str, str, list[str], int]:
@@ -231,22 +210,10 @@ def compute_text_styling(
     return color, text_color, lines, font_size
 
 
-if TYPE_CHECKING:
-    # Runtime type for circles - protocol with needed attributes
-    class _CircleProto(Protocol):
-        x: float
-        y: float
-        r: float
-        ex: dict[str, float | str] | str
-else:
-    _CircleProto = object
-
-
 def generate_svg_markup(
-    circles: Sequence[_CircleProto],
+    circles: Sequence[_Circle],
     items_by_id: dict[str, MetaDict],
     view_box: int = DEFAULT_VIEW_BOX,
-    _height: int = DEFAULT_MAP_HEIGHT,
 ) -> str:
     """Generate accessible, SEO-optimized interactive SVG markup from layout circles."""
     center = view_box / 2
@@ -266,14 +233,15 @@ def generate_svg_markup(
         top_qid = first_ex.get("id", "") if isinstance(first_ex, dict) else first_ex
         if not isinstance(top_qid, str):
             top_qid = ""
-        top_label = items_by_id.get(top_qid, {}).get("label", "Unknown")
+        top_label = str(items_by_id.get(top_qid, {}).get("label", "Unknown"))
     else:
         top_label = "N/A"
+    safe_top_label = html.escape(top_label, quote=True)
 
     svg_parts = [
-        '<div itemscope itemtype="https://schema.org/VisualArtwork" class="circle-pack-container">',
+        '<div itemscope itemtype="https://schema.org/VisualArtwork" class="circle-packing circle-pack-container">',
         '  <meta itemprop="name" content="Areas of Expertise Circle Packing Diagram" />',
-        f'  <meta itemprop="description" content="Interactive circle packing visualization featuring {total_nodes} topics of expertise, led by {top_label}." />',
+        f'  <meta itemprop="description" content="Interactive circle packing visualization featuring {total_nodes} topics of expertise, led by {safe_top_label}." />',
         (
             f'  <svg viewBox="0 0 {view_box} {view_box}" width="{view_box}" height="{view_box}" role="graphics-document" '
             'aria-labelledby="circle-pack-title circle-pack-desc" '
@@ -283,11 +251,11 @@ def generate_svg_markup(
         (
             '    <desc id="circle-pack-desc">'
             f"A hierarchical circle chart showing {total_nodes} top research topics sourced from Wikidata. "
-            f"Larger circles indicate higher relative impact scores. Primary topic: {top_label}."
+            f"Larger circles indicate higher relative impact scores. Primary topic: {safe_top_label}."
             "    </desc>"
         ),
         "    <style>",
-        "    a { text-decoration: none; }",
+        "    .circle-packing a { text-decoration: none; }",
         "    .node-circle { transition: transform 0.2s ease, fill-opacity 0.2s ease; cursor: pointer; }",
         "    .node-circle:hover, .node-circle:focus { fill-opacity: 1.0; stroke: #FFF; stroke-width: 3px; outline: none; }",
         "    .node-text { pointer-events: none; user-select: none; font-weight: 700; }",
@@ -309,9 +277,9 @@ def generate_svg_markup(
             meta = c.ex.get("data", c.ex) or {}
 
         score = meta.get("score", 0) if isinstance(meta, dict) else 0
-        label = meta.get("label", "") if isinstance(meta, dict) else ""
-        url_link = meta.get("url", "#") if isinstance(meta, dict) else "#"
-        qid = meta.get("id", "") if isinstance(meta, dict) else ""
+        label = str(meta.get("label", "") if isinstance(meta, dict) else "")
+        url_link = str(meta.get("url", "#") if isinstance(meta, dict) else "#")
+        qid = str(meta.get("id", "") if isinstance(meta, dict) else "")
 
         rank_norm = (
             1.0 - (all_scores.index(float(score)) / (num_ranks - 1))
@@ -320,22 +288,25 @@ def generate_svg_markup(
         )
 
         color, text_color, lines, font_size = compute_text_styling(
-            str(label),
+            label,
             r,
-            float(score),
             rank_norm,
             cmap,
         )
 
         # Accessible text attributes
-        aria_label = f"{label}, score: {int(score)}"
-        tooltip_text = f"{label}\nScore: {int(score)}\nQID: {qid}"
+        safe_url = html.escape(url_link, quote=True)
+        aria_label = html.escape(f"{label}, score: {int(score)}", quote=True)
+        tooltip_text = html.escape(
+            f"{label}\nScore: {int(score)}\nQID: {qid}",
+            quote=True,
+        )
 
         svg_parts.append(
-            f'    <a href="{url_link}" target="_blank" rel="noopener" aria-label="{aria_label}">',
+            f'    <a href="{safe_url}" target="_blank" rel="noopener" aria-label="{aria_label}">',
         )
         svg_parts.append(
-            '      <g role="graphics-object" aria-roledescription="node" tabindex="0">',
+            '      <g role="graphics-object" aria-roledescription="node">',
         )
         svg_parts.append(f"        <title>{tooltip_text}</title>")
         svg_parts.append(
@@ -352,8 +323,9 @@ def generate_svg_markup(
 
         for idx, line in enumerate(lines):
             ly = start_y + (idx * line_height)
+            safe_line = html.escape(line, quote=True)
             svg_parts.append(
-                f'          <tspan x="{cx:.2f}" y="{ly:.2f}">{line}</tspan>',
+                f'          <tspan x="{cx:.2f}" y="{ly:.2f}">{safe_line}</tspan>',
             )
 
         svg_parts.append("        </text>")
