@@ -266,8 +266,7 @@ class RorService:
         attrs: dict[str, str] = {
             "class": "uri",
             "aria-label": "View organization in Research Organization Registry (ROR)",
-            "target": "_blank",
-            "rel": "noopener noreferrer",
+            "rel": "external",
         }
         link = soup.new_tag("a", href=ror_url, attrs=attrs)
         _ = link.append(BeautifulSoup(ror_img, "html.parser"))
@@ -301,8 +300,7 @@ class RorService:
 
         attrs: dict[str, str] = {
             "class": "scholia-link",
-            "target": "_blank",
-            "rel": "noopener noreferrer",
+            "rel": "external",
             "title": f"Scholia profile: {qid}",
             "aria-label": f"View Scholia profile for {qid}",
         }

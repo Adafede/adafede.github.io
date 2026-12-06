@@ -104,6 +104,13 @@ reads `_eleventy_site/`.
   nothing reads.
 
 ## Conventions that differ from defaults
+- Accessibility target is WCAG 2 **AAA** on every page: `bun run check:a11y`
+  (needs the site served on port 8080) runs pa11y over every built page.
+- Links never open a new tab: no `target` attribute anywhere (WCAG 3.2.5, G200).
+  The build marks external links `rel="external"`, which carries the ↗ cue.
+  `check-document.mjs` fails on any `target`, and on two links with the same
+  accessible name and different destinations (2.4.9): give such links an
+  `aria-label` or hidden text that names which one they are.
 - Python: full type hints, `from __future__ import annotations`, `logging` not print,
   docstrings on every public function. `ruff` target is pinned to py313 on purpose
   (py313 target is deliberate — do not "fix" it, see `pyproject.toml`).

@@ -335,8 +335,8 @@ class AuthorService:
             existing_link.clear()
             existing_link.append(BeautifulSoup(orcid_img, "html.parser"))
             existing_link["class"] = classes
-            existing_link["target"] = "_blank"
-            existing_link["rel"] = "noopener noreferrer"
+            existing_link.pop("target", None)
+            existing_link["rel"] = "external"
             existing_link["title"] = f"ORCID: {orcid}"
             existing_link["href"] = expected_url
             return True
@@ -344,8 +344,7 @@ class AuthorService:
         # Create new ORCID link
         orcid_attrs: dict[str, str] = {
             "class": "orcid-link",
-            "target": "_blank",
-            "rel": "noopener noreferrer",
+            "rel": "external",
             "title": f"ORCID: {orcid}",
         }
         orcid_link = soup.new_tag("a", href=expected_url, attrs=orcid_attrs)
@@ -392,8 +391,7 @@ class AuthorService:
 
         scholia_attrs: dict[str, str] = {
             "class": "scholia-link",
-            "target": "_blank",
-            "rel": "noopener noreferrer",
+            "rel": "external",
             "title": f"Scholia profile: {qid}",
         }
         link = soup.new_tag("a", href=scholia_url, attrs=scholia_attrs)

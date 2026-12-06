@@ -4,22 +4,22 @@ import { rdfaSafeRel } from "../src/lib/rdfaRel.mjs";
 
 test("rdfaSafeRel moves schema.org rel tokens to property and keeps rel for the browser", () => {
   assert.equal(
-    rdfaSafeRel('<a href="https://orcid.org/x" rel="sameAs noopener noreferrer">'),
-    '<a property="sameAs" href="https://orcid.org/x" rel="sameAs noopener noreferrer">',
+    rdfaSafeRel('<a href="https://orcid.org/x" rel="sameAs me external">'),
+    '<a property="sameAs" href="https://orcid.org/x" rel="sameAs me external">',
   );
 });
 
 test("rdfaSafeRel gives a link with only link types an empty property", () => {
   assert.equal(
-    rdfaSafeRel('<a href="https://x.org/" rel="noopener noreferrer" target="_blank">'),
-    '<a property="" href="https://x.org/" rel="noopener noreferrer" target="_blank">',
+    rdfaSafeRel('<a href="https://x.org/" rel="external">'),
+    '<a property="" href="https://x.org/" rel="external">',
   );
 });
 
 test("rdfaSafeRel merges into an existing property instead of adding a second one", () => {
   assert.equal(
-    rdfaSafeRel('<a property="url" href="https://w/" rel="sameAs noopener">'),
-    '<a property="url sameAs" href="https://w/" rel="sameAs noopener">',
+    rdfaSafeRel('<a property="url" href="https://w/" rel="sameAs external">'),
+    '<a property="url sameAs" href="https://w/" rel="sameAs external">',
   );
 });
 

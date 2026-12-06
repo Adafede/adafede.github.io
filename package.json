@@ -24,7 +24,7 @@
     "check:rdfa-graph": "uv run python scripts/site/check_rdfa_graph.py",
     "check:document": "node scripts/site/check-document.mjs _eleventy_site",
     "check:agent-docs": "node scripts/site/check-agent-docs.mjs AGENTS.md README.md",
-    "check:a11y": "bunx pa11y-ci@4 --config .pa11yci.json",
+    "check:a11y": "node scripts/site/check-a11y.mjs",
     "check:agent-endpoints": "node scripts/site/check-agent-endpoints.mjs",
     "lint": "uv run prek run --all-files",
     "check:local-paths": "node scripts/site/check-no-local-paths.mjs"

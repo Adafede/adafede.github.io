@@ -278,7 +278,7 @@ def render(data: dict[str, Any]) -> str:
         # which is the accessible copy of this picture in any case.
         parts.append(
             f'<a href="https://www.wikidata.org/wiki/{qid}" '
-            f'tabindex="-1" target="_blank" rel="noopener">'
+            f'tabindex="-1">'
             f"<title>{escape(text)} — score {score}</title>",
         )
         parts.append(
@@ -311,7 +311,7 @@ def render(data: dict[str, Any]) -> str:
     for qid, label, score in topics:
         parts.append(
             f'<li property="knowsAbout" typeof="Thing" resource="wd:{qid}">'
-            f'<a property="url sameAs" href="https://www.wikidata.org/wiki/{qid}" target="_blank" rel="noopener">'
+            f'<a property="url sameAs" href="https://www.wikidata.org/wiki/{qid}">'
             f'<span property="name">{escape(display_label(label))}</span></a>'
             f'<span class="expertise__score">{score}</span></li>',
         )

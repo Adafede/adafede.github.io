@@ -165,41 +165,16 @@ export default function (eleventyConfig) {
       }
       if (url.hostname === SITE_HOST) return tag;
 
-      let nextAttrs = mergeRel(attrs, ["noopener", "noreferrer"]);
-      if (!/\btarget=/i.test(nextAttrs)) nextAttrs += ' target="_blank"';
-      return `<a${nextAttrs}>`;
+      // `external`, the HTML link type for "not part of this site": it is
+      // what the ↗ cue in global.css hangs on. No `target`: a link opens where
+      // the reader chooses (WCAG 3.2.5 AAA, technique G200), so there is no new
+      // browsing context to guard with noopener either.
+      return `<a${mergeRel(attrs, ["external"])}>`;
     });
   });
 
-  // Every link that opens a new tab says so to a screen reader. The ↗ arrow
-  // in global.css is the visual cue but is marked decorative (`/ ""`), and it
-  // is suppressed altogether on icon links, so without this they gave no
-  // warning (WCAG 3.2.5, technique G201). Links that carry an aria-label or
-  // already mention the new tab are left alone.
-  const NEW_TAB_LINK_RE = /<a\b([^>]*\btarget="_blank"[^>]*)>([\s\S]*?)<\/a>/g;
-  const NEW_TAB_NOTICE =
-    '<span class="visually-hidden"> (opens in new tab)</span>';
-  // <svg> blocks are skipped: an HTML <span> inside SVG content makes the
-  // parser break out of the <svg> element, and the links in the expertise
-  // chart are aria-hidden and out of the tab order anyway.
-  // One left-to-right scan: an <svg> met first is passed through whole (its
-  // links are never touched), while an <a> met first consumes the icon <svg>
-  // inside it.
-  const SVG_OR_NEW_TAB_LINK_RE = new RegExp(
-    `<svg\\b[\\s\\S]*?<\\/svg>|${NEW_TAB_LINK_RE.source}`,
-    "gi",
-  );
-  eleventyConfig.addTransform("newTabNotice", (content, outputPath) => {
-    if (!outputPath || !outputPath.endsWith(".html")) return content;
-    return content.replace(SVG_OR_NEW_TAB_LINK_RE, (match, attrs, inner) => {
-      if (attrs === undefined) return match; // an <svg> block
-      if (/\baria-label=/i.test(attrs) || /new tab/i.test(inner)) return match;
-      return `<a${attrs}>${inner}${NEW_TAB_NOTICE}</a>`;
-    });
-  });
-
-  // After the two transforms above, which add `rel="noopener noreferrer"` and
-  // `target`: see src/lib/rdfaRel.mjs for why link types need a `property`.
+  // After externalLinks, which adds `rel="external"`: see src/lib/rdfaRel.mjs
+  // for why link types need a `property`.
   eleventyConfig.addTransform("rdfaSafeRel", (content, outputPath) => {
     if (!outputPath || !outputPath.endsWith(".html")) return content;
     return rdfaSafeRel(content);
@@ -278,6 +253,34 @@ export default function (eleventyConfig) {
         ?.value ?? ""
     );
   }
+
+  // Link texts that name a kind of resource, not which one: on a listing with
+  // many talks, five "Slides (PDF)" links are indistinguishable out of context
+  // (WCAG 2.4.9, Link Purpose (Link Only), AAA).
+  /** The `tags` (Quarto `categories`) that say what kind of event an entry is. */
+const EVENT_KINDS = new Set(["Talk", "Poster", "Workshop"]);
+const RESOURCE_LINK_TEXT =
+    /^\s*(slides|recording|video|poster|workshop material|seminar announcement)\b/i;
+
+  /**
+   * Give resource links in a listing's description the item they belong to:
+   * aria-label "Slides (PDF) — Prior Knowledge as a Compass…". The visible text
+   * stays the start of the name, so speech input still matches it (2.5.3). A
+   * label, not hidden text: the description is also the item's RDFa
+   * `description`, and hidden text would end up in that literal.
+   */
+  eleventyConfig.addFilter("linksInContext", (html, context) =>
+    String(html ?? "").replace(
+      /<a\b([^>]*)>([\s\S]*?)<\/a>/g,
+      (match, attrs, inner) => {
+        const text = stripTags(inner).replace(/\s+/g, " ").trim();
+        if (!RESOURCE_LINK_TEXT.test(text) || /\baria-label=/i.test(attrs))
+          return match;
+        const label = escapeHtml(`${text} — ${context}`);
+        return `<a${attrs} aria-label="${label}">${inner}</a>`;
+      },
+    ),
+  );
 
   eleventyConfig.addFilter("inlineMarkdown", (value) => {
     if (!value) return "";
@@ -382,6 +385,18 @@ export default function (eleventyConfig) {
   /** `2026-02-11` -> `02-11`, for the timeline's date column. */
   eleventyConfig.addFilter("monthDay", monthDay);
   eleventyConfig.addFilter("year", formatYear);
+  /**
+   * `, poster, 2022-04-22`: hidden text that makes an event's link name
+   * unique (2.4.9, AAA). The same title recurs at different events, and twice
+   * at one (a talk and a poster), so the date alone is not enough.
+   * build_talkmap.py's `link_context` says the same for the map's list.
+   */
+  eleventyConfig.addFilter("eventLinkContext", (data) => {
+    const kinds = (data?.tags ?? [])
+      .filter((c) => EVENT_KINDS.has(c))
+      .map((c) => c.toLowerCase());
+    return [...kinds, readableDate(data?.date)].filter(Boolean).map((p) => `, ${p}`).join("");
+  });
   eleventyConfig.addFilter("isoDate", isoDate);
   eleventyConfig.addFilter("toRfc822", toRfc822);
   eleventyConfig.addFilter("stripTags", (html) => stripTags(html));
@@ -694,10 +709,10 @@ export default function (eleventyConfig) {
     let inner = name;
     if (aff.ror) {
       const ror = escapeHtml(aff.ror);
-      inner = `<a${cls} href="${ror}" rel="sameAs noopener noreferrer" title="ROR ${ror}">${ICON_ROR}<span property="name">${escapeHtml(aff.name ?? "")}</span></a>`;
+      inner = `<a${cls} href="${ror}" rel="sameAs" title="ROR ${ror}">${ICON_ROR}<span property="name">${escapeHtml(aff.name ?? "")}</span></a>`;
     } else if (aff.qid) {
       const qid = escapeHtml(aff.qid);
-      inner = `<a${cls} href="https://www.wikidata.org/wiki/${qid}" rel="sameAs noopener noreferrer" title="Wikidata ${qid}"><span property="name">${escapeHtml(aff.name ?? "")}</span></a>`;
+      inner = `<a${cls} href="https://www.wikidata.org/wiki/${qid}" rel="sameAs" title="Wikidata ${qid}"><span property="name">${escapeHtml(aff.name ?? "")}</span></a>`;
     }
     return `<span property="affiliation" typeof="Organization"${about}>${inner}</span>`;
   };
@@ -705,10 +720,10 @@ export default function (eleventyConfig) {
   const authorBadges = (author, leadSpace = " ") => {
     const about = author.qid ? ` resource="wd:${escapeHtml(author.qid)}"` : "";
     const orcid = author.orcid
-      ? `${leadSpace}<a class="author__id" href="https://orcid.org/${escapeHtml(author.orcid)}" rel="sameAs noopener noreferrer" title="ORCID ${escapeHtml(author.orcid)}">${ICON_ORCID}<span class="visually-hidden">${escapeHtml(author.name)}, </span>ORCID</a>`
+      ? `${leadSpace}<a class="author__id" href="https://orcid.org/${escapeHtml(author.orcid)}" rel="sameAs" title="ORCID ${escapeHtml(author.orcid)}">${ICON_ORCID}<span class="visually-hidden">${escapeHtml(author.name)}, </span>ORCID</a>`
       : "";
     const scholia = author.qid
-      ? `${leadSpace}<a class="author__id" href="https://qlever.scholia.wiki/author/${escapeHtml(author.qid)}" rel="sameAs noopener noreferrer" title="Scholia ${escapeHtml(author.qid)}">${ICON_SCHOLIA}<span class="visually-hidden">${escapeHtml(author.name)}, </span>Scholia</a>`
+      ? `${leadSpace}<a class="author__id" href="https://qlever.scholia.wiki/author/${escapeHtml(author.qid)}" rel="sameAs" title="Scholia ${escapeHtml(author.qid)}">${ICON_SCHOLIA}<span class="visually-hidden">${escapeHtml(author.name)}, </span>Scholia</a>`
       : "";
     return { about, orcid, scholia };
   };

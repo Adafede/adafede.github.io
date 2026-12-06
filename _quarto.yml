@@ -90,7 +90,7 @@ website:
         href: rss.xml
   page-footer: |
     <div style="display: flex; justify-content: center;">
-    <a href="https://www.simpleanalytics.com?utm_source=adafede.codeberg.page&utm_content=badge" referrerpolicy="origin" target="_blank" rel="noopener noreferrer">
+    <a href="https://www.simpleanalytics.com?utm_source=adafede.codeberg.page&utm_content=badge" referrerpolicy="origin">
       <picture>
         <source
           srcset="https://simpleanalyticsbadges.com/adafede.codeberg.page?mode=dark&counter=false&radius=10&background-dark=0a0f19&text-dark=b8c5d6&logo-dark=d69999"

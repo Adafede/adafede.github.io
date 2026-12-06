@@ -303,7 +303,7 @@ def generate_svg_markup(
         )
 
         svg_parts.append(
-            f'    <a href="{safe_url}" target="_blank" rel="noopener" aria-label="{aria_label}">',
+            f'    <a href="{safe_url}" rel="external" aria-label="{aria_label}">',
         )
         svg_parts.append(
             '      <g role="graphics-object" aria-roledescription="node">',

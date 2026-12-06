@@ -42,7 +42,7 @@ eleventyExcludeFromCollections: true
          reader nothing they did not already know from the icon. #}
       {% if post.data.doi %}<span><span property="identifier" typeof="PropertyValue"><meta property="propertyID" content="DOI" /><meta property="value" content="{{ post.data.doi }}" /></span><a rel="sameAs" href="https://doi.org/{{ post.data.doi }}" title="DOI {{ post.data.doi }}">{% registryIcon 'doi' %}<span class="identifier">{{ post.data.doi }}</span></a></span>{% endif %}
 
-      {% if post.data.pdf %}<span><a href="{{ post.data.pdf }}" rel="alternate noopener" type="application/pdf" target="_blank" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }} (opens in new tab)</span></a></span>{% endif %}
+      {% if post.data.pdf %}<span><a href="{{ post.data.pdf }}" rel="alternate" type="application/pdf" title="PDF of {{ post.data.title }}">{% registryIcon 'pdf' %}PDF<span class="visually-hidden"> of {{ post.data.title }}</span></a></span>{% endif %}
     </div>
 
     {% if post.data.tags.length %}
@@ -62,7 +62,7 @@ eleventyExcludeFromCollections: true
      and nothing that has to load or execute. #}
   {% if site.discussionsRepo %}
   <aside class="comments">
-    <a class="comments__link" href="https://github.com/{{ site.discussionsRepo }}/discussions?discussions_q={{ post.data.title | urlencode }}" rel="noopener">Discuss this post on GitHub</a>
+    <a class="comments__link" href="https://github.com/{{ site.discussionsRepo }}/discussions?discussions_q={{ post.data.title | urlencode }}">Discuss this post on GitHub</a>
   </aside>
   {% endif %}
 
