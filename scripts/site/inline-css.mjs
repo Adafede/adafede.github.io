@@ -212,10 +212,16 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
     CSS_LINK.lastIndex = 0;
 
     const extraStyles = [];
-    const html = rawHtml.replace(ANY_STYLE, (_, block) => {
-      extraStyles.push(block.trim());
-      return "";
-    });
+    let html = rawHtml;
+    let previousHtml;
+    do {
+      previousHtml = html;
+      ANY_STYLE.lastIndex = 0;
+      html = html.replace(ANY_STYLE, (_, block) => {
+        extraStyles.push(block.trim());
+        return "";
+      });
+    } while (html !== previousHtml);
     const extraCss = extraStyles.join("\n");
     const extraDefs = [
       ...new Set([...extraCss.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])),
