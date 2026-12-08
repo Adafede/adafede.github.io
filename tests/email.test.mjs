@@ -15,7 +15,12 @@ function revealObfuscatedHtml(html) {
     /<span class="contact-decoy"[^>]*>[\s\S]*?<\/span>/g,
     "",
   );
-  const withoutComments = withoutDecoy.replace(/<!--[\s\S]*?-->/g, "");
+  let withoutComments = withoutDecoy;
+  let previous;
+  do {
+    previous = withoutComments;
+    withoutComments = withoutComments.replace(/<!--[\s\S]*?-->/g, "");
+  } while (withoutComments !== previous);
   return decodeEntities(withoutComments);
 }
 
