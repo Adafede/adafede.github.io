@@ -687,7 +687,7 @@ def strip_inline_markdown(text: str) -> str:
     # Superscript: digits only, so "MultiMS^2^" loses the carets.
     value = re.sub(r"\^(\d+(?:\^\d+)*)\^", r"\1", value)
     # Link syntax in titles, e.g. "[LOTUS](https://x)" -> "LOTUS".
-    value = re.sub(r"\[([^\]]+)\]\((?:[^()\s]+|\([^()\s]*\))+\)", r"\1", value)
+    value = re.sub(r"\[([^\]]+)\]\((?:[^()\s]|\([^()\s]*\))+\)", r"\1", value)
     # Pandoc autolinks: <https://example.org>. Neither Markdown parser here
     # treats bare angle brackets as an autolink, so they printed literally in
     # the varia descriptions.

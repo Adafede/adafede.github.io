@@ -349,3 +349,17 @@ def test_migrate_articles_drops_string_null_identifiers(tmp_path, monkeypatch):
     assert written == 1
     registry = json.loads((tmp_path / "src/content/affiliations.json").read_text())
     assert registry == [{"id": "x", "name": "Inst X", "ror": None, "qid": None}]
+
+
+def test_strip_inline_markdown_strips_links_without_catastrophic_backtracking():
+    from scripts.site.migrate_posts import strip_inline_markdown
+
+    assert strip_inline_markdown("[LOTUS](https://example.org)") == "LOTUS"
+    assert (
+        strip_inline_markdown("[Foo](https://en.wikipedia.org/wiki/Foo_(bar))") == "Foo"
+    )
+    assert strip_inline_markdown("[Bar](https://example.org/(a)/(b))") == "Bar"
+
+    unclosed = "[x](" + "!" * 1000
+    assert strip_inline_markdown(unclosed) == unclosed
+    assert strip_inline_markdown("[x](https://a b)") == "[x](https://a b)"
