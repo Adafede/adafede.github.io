@@ -14,7 +14,7 @@ hooks = [{ id = "deptry", language = "python", additional_dependencies = ["deptr
 
 [[repos]]
 repo = "https://github.com/python-jsonschema/check-jsonschema"
-rev = "0.39.0"
+rev = "0.40.0"
 hooks = [{ id = "check-github-workflows" }]
 
 [[repos]]
@@ -29,22 +29,22 @@ hooks = [{ id = "add-trailing-comma" }]
 
 [[repos]]
 repo = "https://github.com/astral-sh/ruff-pre-commit"
-rev = "v0.17.5"
+rev = "v0.17.6"
 hooks = [{ id = "ruff-check", args = ["--fix"] }, { id = "ruff-format" }]
 
 [[repos]]
 repo = "https://github.com/astral-sh/uv-pre-commit"
-rev = "0.13.8"
+rev = "0.13.13"
 hooks = [{ id = "uv-lock" }]
 
 [[repos]]
 repo = "https://github.com/tombi-toml/tombi-pre-commit"
-rev = "v1.11.2"
+rev = "v1.12.0"
 hooks = [{ id = "tombi-format" }, { id = "tombi-lint" }]
 
 [[repos]]
 repo = "https://github.com/crate-ci/typos"
-rev = "v1.52.2"
+rev = "v1.53.0"
 hooks = [{ id = "typos" }]
 
 [[repos]]
@@ -72,7 +72,7 @@ hooks = [
 
 [[repos]]
 repo = "https://github.com/vale-cli/vale"
-rev = "v3.27.0"
+rev = "v3.30.0"
 
 [[repos.hooks]]
 id = "vale"
@@ -86,7 +86,7 @@ args = ["--output=line", "--minAlertLevel=error"]
 
 [[repos]]
 repo = "https://github.com/zizmorcore/zizmor-pre-commit"
-rev = "v1.32.0"
+rev = "v1.33.1"
 # Scoped to .github, not `.`: zizmor honours .gitignore, but only for paths it
 # is not handed explicitly, and `--fix=all` will happily rewrite third-party
 # workflow files under node_modules/ when the clone has them.
@@ -101,7 +101,7 @@ hooks = [{ id = "zizmor", entry = "zizmor --fix=all .github" }]
 # Vale excludes it the same way, via its own .vale.ini section.
 [[repos]]
 repo = "https://github.com/jolars/panache-pre-commit"
-rev = "v3.18.0"
+rev = "v3.20.1"
 hooks = [
   { id = "panache-format", exclude = '^AGENTS\.md$' },
   { id = "panache-lint", exclude = '^AGENTS\.md$' },
