@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 
 import { siteHtmlFiles, removeComments, removeScriptAndStyle } from "./html.mjs";
+import { extractCuries } from "../../src/lib/prefixes.mjs";
 
 const roots = process.argv.slice(2);
 if (!roots.length) {
@@ -33,20 +34,6 @@ const ATTR_RES = Object.fromEntries(
     new RegExp(`\\b${attr}=(?:"([^"]*)"|'([^']*)')`, "i"),
   ]),
 );
-
-const BARE_TERMS = new Set([
-  "a",
-  "describedby",
-  "label",
-  "title",
-  "type",
-  "value",
-  "xml:lang",
-  "role",
-]);
-
-/** Absolute IRIs and non-CURIE URI schemes whose first colon is a scheme separator. */
-const IRI = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|urn|data|javascript|about):)/i;
 
 /** Expected local-part syntax for registry prefixes whose IDs have a fixed grammar. */
 const LOCAL_PATTERNS = {
@@ -92,13 +79,7 @@ for (const rawRoot of roots) {
         const attrMatch = ATTR_RES[attr].exec(tag);
         const value = attrMatch ? (attrMatch[1] ?? attrMatch[2]) : "";
         if (!value) continue;
-        for (const term of value.split(/\s+/)) {
-          if (!term || BARE_TERMS.has(term)) continue;
-          if (!term.includes(":")) continue;
-          if (IRI.test(term)) continue;
-          const colon = term.indexOf(":");
-          const prefix = term.slice(0, colon);
-          const local = term.slice(colon + 1);
+        for (const { term, prefix, local } of extractCuries(value)) {
           if (!declared.has(prefix)) {
             problems.push(
               `${name}: ${tag.slice(0, 90)}… uses undeclared prefix "${prefix}:"`,

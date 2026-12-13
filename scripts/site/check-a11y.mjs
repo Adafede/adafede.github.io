@@ -14,7 +14,6 @@ import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -22,6 +21,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { htmlFiles } from "./html.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SITE = join(ROOT, "_eleventy_site");
@@ -36,20 +37,10 @@ const REDIRECT_STUB_RE = /<meta\s+http-equiv=["']refresh["']\s+content=["']0;/i;
  * collected on its own — or, for `/rss.html`, is the XML feed, not a page.
  */
 export function htmlPages(dir) {
-  const pages = [];
-  const walk = (current) => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const path = join(current, entry.name);
-      if (entry.isDirectory()) walk(path);
-      else if (
-        entry.name.endsWith(".html") &&
-        !REDIRECT_STUB_RE.test(readFileSync(path, "utf-8"))
-      )
-        pages.push(relative(dir, path).split(sep).join("/"));
-    }
-  };
-  walk(dir);
-  return pages.sort();
+  return htmlFiles(dir)
+    .filter((path) => !REDIRECT_STUB_RE.test(readFileSync(path, "utf-8")))
+    .map((path) => relative(dir, path).split(sep).join("/"))
+    .sort();
 }
 
 if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -363,3 +363,47 @@ def test_strip_inline_markdown_strips_links_without_catastrophic_backtracking():
     unclosed = "[x](" + "!" * 1000
     assert strip_inline_markdown(unclosed) == unclosed
     assert strip_inline_markdown("[x](https://a b)") == "[x](https://a b)"
+
+
+def test_migrate_prunes_stale_markdown_when_source_is_removed(tmp_path, monkeypatch):
+    """Deleting a source `.qmd` removes its generated `.md` on the next migrate."""
+    import scripts.site.migrate_posts as migrate
+
+    for name in ("posts", "talks", "teaching", "varia/tools", "articles/first"):
+        (tmp_path / name).mkdir(parents=True)
+    for kind in ("authors", "affiliations"):
+        (tmp_path / "_includes" / "entities" / kind).mkdir(parents=True)
+
+    keep_post = tmp_path / "posts" / "2026-01-01_keep.qmd"
+    drop_post = tmp_path / "posts" / "2026-01-02_drop.qmd"
+    keep_post.write_text("---\ntitle: Keep\n---\nx\n", encoding="utf-8")
+    drop_post.write_text("---\ntitle: Drop\n---\ny\n", encoding="utf-8")
+
+    drop_article = tmp_path / "articles" / "first" / "2026-01-03_drop.qmd"
+    drop_article.write_text("---\ntitle: Drop Article\n---\n", encoding="utf-8")
+
+    monkeypatch.setattr(migrate, "PROJECT_ROOT", tmp_path)
+    for attr, rel in {
+        "POSTS_DIR": "posts",
+        "TALKS_DIR": "talks",
+        "TEACHING_DIR": "teaching",
+        "VARIA_DIR": "varia",
+        "ARTICLES_DIR": "articles",
+        "CV_DIR": "cv",
+        "ENTITIES_DIR": "_includes/entities",
+        "OUT_DIR": "src/content/posts",
+    }.items():
+        monkeypatch.setattr(migrate, attr, tmp_path / rel)
+
+    migrate.migrate(clean=False)
+    content = tmp_path / "src" / "content"
+    assert sorted(p.name for p in content.rglob("*.md")) == [
+        "2026-01-01_keep.md",
+        "2026-01-02_drop.md",
+        "2026-01-03_drop.md",
+    ]
+
+    drop_post.unlink()
+    drop_article.unlink()
+    migrate.migrate(clean=False)
+    assert sorted(p.name for p in content.rglob("*.md")) == ["2026-01-01_keep.md"]

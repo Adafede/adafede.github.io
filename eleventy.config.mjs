@@ -13,7 +13,7 @@
  * data files here.
  */
 import markdownIt from "markdown-it";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -34,6 +34,7 @@ import {
 import siteContent, { resetSiteContent } from "./src/eleventy/_data/sitecontent.js";
 import { buildJsonFeed } from "./src/lib/jsonFeed.mjs";
 import {
+  SITE_HOST,
   cssAttrEscape,
   delimitedInlineRule,
   describeTarget,
@@ -54,9 +55,9 @@ import { rdfaSafeRel } from "./src/lib/rdfaRel.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const BIB_PATH = fileURLToPath(new URL("./posts/references.bib", import.meta.url));
-const SITE_HOST = "adafede.github.io";
 
-let bib = parseBib(readFileSync(BIB_PATH, "utf-8"));
+let bib = new Map();
+let bibStamp = null;
 
 const md = markdownIt({ html: true, linkify: false, typographer: false });
 delimitedInlineRule(md, 0x5e, "^", "superscript", "sup");
@@ -108,7 +109,17 @@ export default function (eleventyConfig) {
     inlineMarkdownCache.clear();
     renderedCache.clear();
     plainTextCache.clear();
-    if (existsSync(BIB_PATH)) bib = parseBib(readFileSync(BIB_PATH, "utf-8"));
+    if (existsSync(BIB_PATH)) {
+      const { mtimeMs, size } = statSync(BIB_PATH);
+      const stamp = `${mtimeMs}:${size}`;
+      if (stamp !== bibStamp) {
+        bib = parseBib(readFileSync(BIB_PATH, "utf-8"));
+        bibStamp = stamp;
+      }
+    } else {
+      bib = new Map();
+      bibStamp = null;
+    }
     affiliationsMap = new Map(
       siteContent()
         .affiliations()
@@ -145,18 +156,16 @@ export default function (eleventyConfig) {
   eleventyConfig.addWatchTarget("posts/references.bib");
 
   // --- transforms ----------------------------------------------------
-  const EXTERNAL_LINK_RE = /<a\b([^>]*)>/g;
+  const EXTERNAL_LINK_RE = /<a\b([^>]*)>/gi;
   const HREF_RE = /\bhref=(["'])([^"']*)\1/i;
 
   eleventyConfig.addTransform("externalLinks", (content, outputPath) => {
     if (!outputPath || !outputPath.endsWith(".html")) return content;
     return content.replace(EXTERNAL_LINK_RE, (tag, attrs) => {
-      if (!attrs.includes("http")) return tag;
       const hrefMatch = attrs.match(HREF_RE);
       if (!hrefMatch) return tag;
       const href = hrefMatch[2];
-      if (!href.startsWith("http://") && !href.startsWith("https://"))
-        return tag;
+      if (!/^https?:\/\//i.test(href)) return tag;
       let url;
       try {
         url = new URL(href);
@@ -257,9 +266,9 @@ export default function (eleventyConfig) {
   // Link texts that name a kind of resource, not which one: on a listing with
   // many talks, five "Slides (PDF)" links are indistinguishable out of context
   // (WCAG 2.4.9, Link Purpose (Link Only), AAA).
-  /** The `tags` (Quarto `categories`) that say what kind of event an entry is. */
-const EVENT_KINDS = new Set(["Talk", "Poster", "Workshop"]);
-const RESOURCE_LINK_TEXT =
+    /** The `tags` (Quarto `categories`) that say what kind of event an entry is. */
+  const EVENT_KINDS = new Set(["Talk", "Poster", "Workshop"]);
+  const RESOURCE_LINK_TEXT =
     /^\s*(slides|recording|video|poster|workshop material|seminar announcement)\b/i;
 
   /**
@@ -300,7 +309,7 @@ const RESOURCE_LINK_TEXT =
   });
 
   function renderBody(body, frontmatter = {}) {
-    if (!body) return { html: "", references: [] };
+    if (!body) return { html: "", references: [], firstParagraph: "", image: "" };
     const cacheKey = `${frontmatter.doi ?? frontmatter.title ?? ""}\0${body}`;
     if (renderedCache.has(cacheKey)) return renderedCache.get(cacheKey);
     const env = { frontmatter };

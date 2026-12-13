@@ -612,6 +612,19 @@ def write(target: Path, frontmatter: Metadata, body: str, extra_depth: int = 0) 
     )
 
 
+def _prune_stale_markdown(directory: Path, expected: set[Path]) -> int:
+    """Remove generated `.md` files under `directory` whose sources no longer exist."""
+    if not directory.exists():
+        return 0
+    removed = 0
+    for existing in sorted(directory.rglob("*.md")):
+        if existing not in expected:
+            existing.unlink()
+            logger.info("  - pruned stale %s", existing.relative_to(PROJECT_ROOT))
+            removed += 1
+    return removed
+
+
 # ---------------------------------------------------------------------------
 # Articles
 #
@@ -736,6 +749,7 @@ def normalize_authors(meta: Metadata) -> list[Metadata]:
 def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
     """Migrate article and thesis entries plus the affiliation JSON registry."""
     written = 0
+    expected_articles: set[Path] = set()
     out_root = PROJECT_ROOT / "src" / "content" / "articles"
     out_root.mkdir(parents=True, exist_ok=True)
 
@@ -760,6 +774,7 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
                 body,
                 extra_depth=4,
             )
+            expected_articles.add(target)
             logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
 
@@ -778,10 +793,14 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
                 body,
                 extra_depth=4,
             )
+            expected_articles.add(target)
             logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
         elif target.exists():
             target.unlink()
+
+    if not clean:
+        _prune_stale_markdown(out_root, expected_articles)
 
     # Affiliation registry, so article pages can resolve an author's
     # affiliationIds to a display name and to link it. Quarto resolved these at
@@ -802,7 +821,7 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
             json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
-        print(f"  + {registry_target.relative_to(PROJECT_ROOT)}")
+        logger.info("  + %s", registry_target.relative_to(PROJECT_ROOT))
         written += 1
     elif registry_target.exists():
         registry_target.unlink()
@@ -819,7 +838,7 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
         }
         if not clean:
             target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-            print(f"  + {target.relative_to(PROJECT_ROOT)}")
+            logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
         elif target.exists():
             target.unlink()
@@ -893,7 +912,7 @@ def parse_cv_entry(path: Path) -> Metadata | None:
         "summary": inline_md(cleaned) if cleaned else None,
         "bullets": clean_cv_bullets(body) if kind == "bullets" else None,
         "startYear": start,
-        "endYear": None if end in (None, "present") else int(end) if end else None,
+        "endYear": None if not end or end == "present" else int(end),
         "current": end == "present",
         "order": file_year.group(1) if file_year else "9999",
     }
@@ -1062,6 +1081,7 @@ def migrate(clean: bool = False) -> int:
     written = 0
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    expected_posts: set[Path] = set()
 
     # --- posts ---
     for source in sorted(POSTS_DIR.glob("*.qmd")):
@@ -1090,13 +1110,18 @@ def migrate(clean: bool = False) -> int:
             body,
             extra_depth=3,
         )
+        expected_posts.add(target)
         logger.info("  + %s", target.relative_to(PROJECT_ROOT))
         written += 1
+
+    if not clean:
+        _prune_stale_markdown(OUT_DIR, expected_posts)
 
     # --- talks and teaching ---
     for source_dir, kind in ((TALKS_DIR, "Talk"), (TEACHING_DIR, "Teaching")):
         out_dir = PROJECT_ROOT / "src" / "content" / source_dir.name
         out_dir.mkdir(parents=True, exist_ok=True)
+        expected_events: set[Path] = set()
         for source in sorted(source_dir.glob("*.qmd")):
             meta, body = split_frontmatter(source.read_text(encoding="utf-8"))
             meta = {**resolve_metadata_files(meta, source_dir), **meta}
@@ -1112,10 +1137,15 @@ def migrate(clean: bool = False) -> int:
                 body,
                 extra_depth=3,
             )
+            expected_events.add(target)
             logger.info("  + %s", target.relative_to(PROJECT_ROOT))
             written += 1
+        if not clean:
+            _prune_stale_markdown(out_dir, expected_events)
 
     # --- varia (link cards, no date in filename) ---
+    varia_out_root = PROJECT_ROOT / "src" / "content" / "varia"
+    expected_varia: set[Path] = set()
     for source in sorted(VARIA_DIR.rglob("*.qmd")):
         if source.name.startswith("_"):
             continue
@@ -1123,16 +1153,18 @@ def migrate(clean: bool = False) -> int:
         group = source.parent.name
         frontmatter = build_card_frontmatter(meta)
         frontmatter["group"] = group
-        target = (
-            PROJECT_ROOT / "src" / "content" / "varia" / group / f"{source.stem}.md"
-        )
+        target = varia_out_root / group / f"{source.stem}.md"
         target.parent.mkdir(parents=True, exist_ok=True)
         if clean:
             target.unlink(missing_ok=True)
             continue
         write(target, frontmatter, body, extra_depth=4)
+        expected_varia.add(target)
         logger.info("  + %s", target.relative_to(PROJECT_ROOT))
         written += 1
+
+    if not clean:
+        _prune_stale_markdown(varia_out_root, expected_varia)
 
     written += migrate_articles(clean, affils_all)
     written += migrate_cv(clean)

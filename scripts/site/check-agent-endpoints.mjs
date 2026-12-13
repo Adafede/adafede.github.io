@@ -25,7 +25,6 @@ const HOST = `${ORIGIN}/`;
 const problems = [];
 
 const read = (path) => readFileSync(join(ROOT, path), "utf-8");
-const readJson = (path) => JSON.parse(read(path));
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 
@@ -119,12 +118,21 @@ if (contents.has("llms.txt") && contents.has("llm.txt")) {
   }
 }
 
+function parseJsonContent(path) {
+  try {
+    return JSON.parse(contents.get(path));
+  } catch (err) {
+    problems.push(`${path}: invalid JSON (${err.message})`);
+    return null;
+  }
+}
+
 /* ------------------------------------------- 2b. api-catalog linkset --- */
 
 const API_CATALOG_PATH = ".well-known/api-catalog";
 if (contents.has(API_CATALOG_PATH)) {
-  try {
-    const catalog = JSON.parse(contents.get(API_CATALOG_PATH));
+  const catalog = parseJsonContent(API_CATALOG_PATH);
+  if (catalog !== null) {
     if (!Array.isArray(catalog?.linkset) || catalog.linkset.length === 0) {
       problems.push(`${API_CATALOG_PATH}: top-level "linkset" must be a non-empty array`);
     } else {
@@ -149,8 +157,6 @@ if (contents.has(API_CATALOG_PATH)) {
         }
       }
     }
-  } catch (err) {
-    problems.push(`${API_CATALOG_PATH}: invalid JSON (${err.message})`);
   }
 }
 
@@ -159,34 +165,38 @@ if (contents.has(API_CATALOG_PATH)) {
 const INDEX_PATH = ".well-known/agent-skills/index.json";
 const CATALOG_PATH = ".well-known/ai-catalog.json";
 if (contents.has(INDEX_PATH) && contents.has(CATALOG_PATH)) {
-  const skills = JSON.parse(contents.get(INDEX_PATH)).skills ?? [];
-  const entries = JSON.parse(contents.get(CATALOG_PATH)).entries ?? [];
-  const entriesByUrl = new Map(entries.map((e) => [e.url, e]));
+  const indexData = parseJsonContent(INDEX_PATH);
+  const catalogData = parseJsonContent(CATALOG_PATH);
+  const skills = indexData?.skills ?? [];
+  const entries = catalogData?.entries ?? [];
+  if (indexData !== null && catalogData !== null) {
+    const entriesByUrl = new Map(entries.map((e) => [e.url, e]));
 
-  for (const skill of skills) {
-    if (!skill?.url?.startsWith(HOST)) {
-      problems.push(`agent-skills/index.json skill ${skill?.id ?? "?"} has non-site url ${skill?.url}`);
-      continue;
-    }
-    const relSkillPath = skill.url.slice(HOST.length);
-    if (!existsSync(join(ROOT, relSkillPath))) {
-      problems.push(`agent-skills/index.json points at ${skill.url}, which is missing from repo`);
-    } else {
-      const skillMd = read(relSkillPath);
-      const nameRe = new RegExp(`^name:\\s*${escapeRegExp(skill.name)}\\s*$`, "m");
-      if (!nameRe.test(skillMd)) {
+    for (const skill of skills) {
+      if (!skill?.url?.startsWith(HOST)) {
+        problems.push(`agent-skills/index.json skill ${skill?.id ?? "?"} has non-site url ${skill?.url}`);
+        continue;
+      }
+      const relSkillPath = skill.url.slice(HOST.length);
+      if (!existsSync(join(ROOT, relSkillPath))) {
+        problems.push(`agent-skills/index.json points at ${skill.url}, which is missing from repo`);
+      } else {
+        const skillMd = read(relSkillPath);
+        const nameRe = new RegExp(`^name:\\s*${escapeRegExp(skill.name)}\\s*$`, "m");
+        if (!nameRe.test(skillMd)) {
+          problems.push(
+            `${relSkillPath} frontmatter does not carry the indexed name "${skill.name}"`,
+          );
+        }
+      }
+      const catalog = entriesByUrl.get(skill.url);
+      if (!catalog) {
+        problems.push(`ai-catalog.json is missing entry for ${skill.url}`);
+      } else if (!catalog.identifier?.endsWith(`:${skill.id}`)) {
         problems.push(
-          `${relSkillPath} frontmatter does not carry the indexed name "${skill.name}"`,
+          `ai-catalog.json identifier does not end with the indexed skill id "${skill.id}"`,
         );
       }
-    }
-    const catalog = entriesByUrl.get(skill.url);
-    if (!catalog) {
-      problems.push(`ai-catalog.json is missing entry for ${skill.url}`);
-    } else if (!catalog.identifier?.endsWith(`:${skill.id}`)) {
-      problems.push(
-        `ai-catalog.json identifier does not end with the indexed skill id "${skill.id}"`,
-      );
     }
   }
 }

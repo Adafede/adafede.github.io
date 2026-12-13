@@ -83,9 +83,9 @@ reads `_eleventy_site/`.
 - `scripts/site/*.py` — content pipeline: `migrate_posts`, `_frontmatter`, `optimize_images`,
   `build_talkmap`, `build_expertise`, `academic_cv` (runs in `cv-academic.qmd`'s python cell),
   `optimize_artwork` (runs from `fetch-artwork.mjs`).
-- `scripts/site/*.mjs` — build steps + seven `check-*.mjs` validators (`check-agent-docs`,
-  `check-agent-endpoints`, `check-contrast`, `check-document`, `check-links`,
-  `check-no-local-paths`, `check-rdfa`).
+- `scripts/site/*.mjs` — build steps + eight `check-*.mjs` validators (`check-a11y`,
+  `check-agent-docs`, `check-agent-endpoints`, `check-contrast`, `check-document`,
+  `check-links`, `check-no-local-paths`, `check-rdfa`).
 - `filters/*.lua` + `_extensions/cito/` — live Pandoc/Quarto Lua filters used when
   rendering PDFs (with `cv/template.tex` and `cv/styles.lua`).
 - `scripts/{services,infrastructure,utilities}/*.py`, `scripts/{prerender,postrender}.py` —
@@ -129,7 +129,10 @@ reads `_eleventy_site/`.
 - `tests/{sitemap,listing-feeds,rendered-content}.test.mjs` read `src/content/` and
   `_eleventy_site/`. Locally they skip (with the reason) when that output is
   missing or older than its sources (`tests/build-state.mjs`); with `CI` set they
-  always run. A "skipped 5" in `bun run test` means rebuild, not pass.
+  always run. Skipped tests (e.g., "skipped 7") in `bun run test` mean rebuild, not pass.
+- `tests/site_data.test.mjs` sandboxes only `src/lib/` and `src/eleventy/_data/site.js`,
+  so `src/lib/prefixes.mjs` (and any module `site.js` imports) must not import from
+  `scripts/site/`.
 - Do not strip `'`/`"` to dodge escaping. Nunjucks escapes once; `check-document.mjs`
   fails on double-escaped text. Stripping them corrupted published descriptions.
 - Prefer failing loudly to `catch { return {} }`: a swallowed parse error ships a

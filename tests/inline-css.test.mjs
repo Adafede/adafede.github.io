@@ -51,8 +51,38 @@ test("pruneCss preserves custom properties containing semicolons and checks extr
   assert.equal(out.includes("--unused"), false);
   assert.throws(
     () => pruneCss("body{color:black}", used, "p{color:var(--missing-var)}", "bad.html"),
-    /unresolved custom property/,
+    /unresolved custom property --missing-var/,
   );
+  assert.throws(
+    () =>
+      pruneCss(
+        "body{color:black}",
+        used,
+        "p{color:var(--missing-a);background:var(--missing-b)}",
+        "bad.html",
+      ),
+    /unresolved custom properties --missing-a, --missing-b/,
+  );
+});
+
+test("inlineSiteCss does not let fallback extraCss poison cache for sibling missing var", () => {
+  const dir = mkdtempSync(join(tmpdir(), "inline-css-cache-"));
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "styles.css"), "body{color:#000}");
+    const link = '<link rel="stylesheet" href="/styles.css">';
+    writeFileSync(
+      join(dir, "a.html"),
+      `<!doctype html><html><head>${link}<style>p{color:var(--missing,red)}</style></head><body><p>ok</p></body></html>`,
+    );
+    writeFileSync(
+      join(dir, "b.html"),
+      `<!doctype html><html><head>${link}<style>p{color:var(--missing)}</style></head><body><p>bad</p></body></html>`,
+    );
+    assert.throws(() => inlineSiteCss(dir), /unresolved custom property --missing/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("inlineSiteCss handles zero rewritten pages without NaN or deleting styles.css", () => {

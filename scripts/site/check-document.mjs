@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import {
   siteHtmlFiles,
   htmlText,
+  parseTagAttrs,
   removeComments,
   removeScriptAndStyle,
 } from "./html.mjs";
@@ -45,21 +46,12 @@ if (isMain && !process.argv.slice(2).length) {
 /** The redirect stubs are deliberately minimal documents. */
 const isStub = (html) => /http-equiv=["']refresh["']/i.test(html);
 
-function getAttr(tag, name) {
-  const m = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(tag);
-  return m ? (m[1] ?? m[2]) : null;
-}
-
-function hasAttr(tag, name) {
-  return new RegExp(`\\b${name}\\s*=`, "i").test(tag);
-}
-
 export function checkDocument(html) {
   const problems = [];
   const doc = removeComments(removeScriptAndStyle(html));
 
   const htmlTag = doc.match(/<html\b[^>]*>/i)?.[0] ?? "";
-  const lang = getAttr(htmlTag, "lang");
+  const lang = parseTagAttrs(htmlTag).get("lang") ?? null;
   if (!lang || !lang.trim()) problems.push("no lang on <html>");
 
   // Every PDF link has to say it is a PDF so screen readers can tell the format
@@ -76,7 +68,7 @@ export function checkDocument(html) {
   }
 
   const hasSkipLink = [...doc.matchAll(/<a\b([^>]*)>/gi)].some((m) =>
-    /\bskip-link\b/.test(getAttr(m[0], "class") ?? ""),
+    /\bskip-link\b/.test(parseTagAttrs(m[0]).get("class") ?? ""),
   );
   if (!hasSkipLink) problems.push("no skip link");
 
@@ -115,25 +107,25 @@ export function checkDocument(html) {
     previous = level;
   }
 
-  const metas = [...doc.matchAll(/<meta\b[^>]*>/gi)].map((m) => m[0]);
-  const links = [...doc.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]);
+  const metas = [...doc.matchAll(/<meta\b[^>]*>/gi)].map((m) => parseTagAttrs(m[0]));
+  const links = [...doc.matchAll(/<link\b[^>]*>/gi)].map((m) => parseTagAttrs(m[0]));
 
   const isNoindex = metas.some(
-    (tag) =>
-      (getAttr(tag, "name") ?? "").toLowerCase() === "robots" &&
-      /\bnoindex\b/i.test(getAttr(tag, "content") ?? ""),
+    (attrs) =>
+      (attrs.get("name") ?? "").toLowerCase() === "robots" &&
+      /\bnoindex\b/i.test(attrs.get("content") ?? ""),
   );
   const hasCanonical = links.some(
-    (tag) =>
-      /\bcanonical\b/i.test(getAttr(tag, "rel") ?? "") &&
-      /^https?:\/\/\S+/i.test(getAttr(tag, "href") ?? ""),
+    (attrs) =>
+      /\bcanonical\b/i.test(attrs.get("rel") ?? "") &&
+      /^https?:\/\/\S+/i.test(attrs.get("href") ?? ""),
   );
   if (!isNoindex && !hasCanonical) problems.push("no canonical URL");
 
   const hasDescription = metas.some(
-    (tag) =>
-      (getAttr(tag, "name") ?? "").toLowerCase() === "description" &&
-      Boolean((getAttr(tag, "content") ?? "").trim()),
+    (attrs) =>
+      (attrs.get("name") ?? "").toLowerCase() === "description" &&
+      Boolean((attrs.get("content") ?? "").trim()),
   );
   if (!hasDescription) problems.push("no meta description");
 
@@ -144,12 +136,13 @@ export function checkDocument(html) {
 
   for (const img of doc.matchAll(/<img\b[^>]*>/gi)) {
     const tag = img[0];
-    const w = Number(getAttr(tag, "width") ?? "0");
-    const h = Number(getAttr(tag, "height") ?? "0");
+    const attrs = parseTagAttrs(tag);
+    const w = Number(attrs.get("width") ?? "0");
+    const h = Number(attrs.get("height") ?? "0");
     if (!(w > 0 && h > 0)) {
       problems.push(`<img> without intrinsic size: ${tag.slice(0, 80)}`);
     }
-    if (!hasAttr(tag, "alt")) {
+    if (!attrs.has("alt")) {
       problems.push(`<img> without alt: ${tag.slice(0, 80)}`);
     }
   }
@@ -169,15 +162,15 @@ export function checkDocument(html) {
   let prevEnd = -1;
   const destinationsByName = new Map();
   for (const link of doc.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const tag = `<a${link[1]}>`;
-    const href = getAttr(tag, "href");
+    const attrs = parseTagAttrs(`<a${link[1]}>`);
+    const href = attrs.get("href") ?? null;
 
     // Links out of the accessibility tree (the expertise chart's circles) have
     // no name to compare.
     const hidden =
-      getAttr(tag, "aria-hidden") === "true" || getAttr(tag, "tabindex") === "-1";
+      attrs.get("aria-hidden") === "true" || attrs.get("tabindex") === "-1";
     const name = (
-      getAttr(tag, "aria-label") || htmlText(link[2])
+      attrs.get("aria-label") || htmlText(link[2])
     )
       .replace(/\s+/g, " ")
       .trim()
@@ -189,7 +182,7 @@ export function checkDocument(html) {
     if (href === null) problems.push("anchor without href");
     else if (href === "") problems.push("empty href");
 
-    const target = (getAttr(tag, "target") ?? "").toLowerCase();
+    const target = (attrs.get("target") ?? "").toLowerCase();
     if (target && target !== "_self") {
       problems.push(`link opens a new browsing context (target="${target}")`);
     }
@@ -206,7 +199,7 @@ export function checkDocument(html) {
     prevEnd = link.index + link[0].length;
 
     const label = htmlText(link[2], { separateTags: true });
-    if (!label && !(getAttr(tag, "aria-label") ?? "").trim()) {
+    if (!label && !(attrs.get("aria-label") ?? "").trim()) {
       problems.push(`empty link text for href="${href ?? ""}"`);
     } else if (/^(?:visit|click here|read more|more|link)$/i.test(label)) {
       problems.push(`generic link text: "${label}"`);
@@ -222,9 +215,9 @@ export function checkDocument(html) {
   }
 
   for (const frame of doc.matchAll(/<iframe\b[^>]*>/gi)) {
-    const tag = frame[0];
-    if (!(getAttr(tag, "title") ?? "").trim()) problems.push("<iframe> without title");
-    if (!hasAttr(tag, "sandbox")) problems.push("<iframe> without sandbox");
+    const attrs = parseTagAttrs(frame[0]);
+    if (!(attrs.get("title") ?? "").trim()) problems.push("<iframe> without title");
+    if (!attrs.has("sandbox")) problems.push("<iframe> without sandbox");
   }
 
   return problems;

@@ -24,6 +24,7 @@ import { htmlFiles, removeComments, removeScriptAndStyle } from "./html.mjs";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DEFAULT_SITE = join(ROOT, "_eleventy_site");
 const CSS_LINK = /[ \t]*<link rel="stylesheet" href="\/styles\.css"\s*\/?>\n?/g;
+const CSS_LINK_TEST = /<link rel="stylesheet" href="\/styles\.css"\s*\/?>/;
 const ANY_STYLE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
 const OPEN_TAG_RE =
   /<([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?)\s*\/?>/g;
@@ -65,29 +66,36 @@ export function extractUsedSymbols(html) {
   return { classes, ids, tags, attrNames, attrPairs };
 }
 
+let lastSelectorCss = null;
+let lastDefinedClasses = [];
+let lastDefinedIds = [];
+
 /**
  * Strip unused CSS rules and custom properties for one page while preserving
  * nested functional pseudo-classes (`:not`, `:is`, `:where`, `:has`).
  */
 export function pruneCss(css, used, extraCss = "", pageLabel = "page") {
-  // Strip url(...) before harvesting so `.svg` in `url("/logos/doi.svg")` is not
-  // mistaken for a class name.
-  const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
-  const definedClasses = [
-    ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
-  ];
-  const definedIds = [
-    ...new Set(
-      [
-        ...selectorsOnly
-          .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
-          .matchAll(ID_IN_SELECTOR),
-      ].map((m) => m[1]),
-    ),
-  ];
+  if (css !== lastSelectorCss) {
+    // Strip url(...) before harvesting so `.svg` in `url("/logos/doi.svg")` is not
+    // mistaken for a class name.
+    const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
+    lastDefinedClasses = [
+      ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
+    ];
+    lastDefinedIds = [
+      ...new Set(
+        [
+          ...selectorsOnly
+            .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
+            .matchAll(ID_IN_SELECTOR),
+        ].map((m) => m[1]),
+      ),
+    ];
+    lastSelectorCss = css;
+  }
   const unused = [
-    ...definedClasses.filter((name) => !used.classes.has(name)),
-    ...definedIds.filter((name) => !used.ids.has(name)),
+    ...lastDefinedClasses.filter((name) => !used.classes.has(name)),
+    ...lastDefinedIds.filter((name) => !used.ids.has(name)),
   ];
 
   const isMissing = (comp) => {
@@ -167,7 +175,7 @@ export function pruneCss(css, used, extraCss = "", pageLabel = "page") {
   ];
   if (orphanVars.length) {
     throw new Error(
-      `${pageLabel}: unresolved custom property${orphanVars.length > 1 ? "ies" : "y"} ${orphanVars.join(", ")}`,
+      `${pageLabel}: ${orphanVars.length > 1 ? "unresolved custom properties" : "unresolved custom property"} ${orphanVars.join(", ")}`,
     );
   }
 
@@ -208,8 +216,7 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
 
   for (const page of pages) {
     const rawHtml = readFileSync(page, "utf-8");
-    if (!CSS_LINK.test(rawHtml)) continue;
-    CSS_LINK.lastIndex = 0;
+    if (!CSS_LINK_TEST.test(rawHtml)) continue;
 
     const extraStyles = [];
     let html = rawHtml;
@@ -223,23 +230,16 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
       });
     } while (html !== previousHtml);
     const extraCss = extraStyles.join("\n");
-    const extraDefs = [
-      ...new Set([...extraCss.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1])),
-    ].sort();
-    const extraUses = [
-      ...new Set([...extraCss.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])),
-    ].sort();
 
     const used = extractUsedSymbols(html);
-    const key = [
-      [...used.classes].sort().join(" "),
-      [...used.ids].sort().join(" "),
-      [...used.tags].sort().join(" "),
-      [...used.attrNames].sort().join(" "),
-      [...used.attrPairs].sort().join(" "),
-      extraDefs.join(" "),
-      extraUses.join(" "),
-    ].join("|");
+    const key = JSON.stringify([
+      [...used.classes].sort(),
+      [...used.ids].sort(),
+      [...used.tags].sort(),
+      [...used.attrNames].sort(),
+      [...used.attrPairs].sort(),
+      extraCss,
+    ]);
 
     let out = purgedCache.get(key);
     if (out === undefined) {

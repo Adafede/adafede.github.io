@@ -50,7 +50,7 @@ const RDFA_ATTRS = [
   "datatype",
 ];
 
-const BARE_TERMS = new Set([
+export const RDFA_BARE_TERMS = new Set([
   "a",
   "describedby",
   "label",
@@ -61,7 +61,7 @@ const BARE_TERMS = new Set([
   "role",
 ]);
 
-const IRI = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|urn|data|javascript|about):)/i;
+export const RDFA_IRI_RE = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|urn|data|javascript|about):)/i;
 const SCRIPT_OR_STYLE_RE = /<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
 const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const HTML_OPEN_TAG_RE = /<html\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i;
@@ -75,6 +75,16 @@ const META_PROPERTY_RE = /<meta\b[^>]*\bproperty=(?:"([^"]*)"|'([^']*)')/gi;
 const RDFA_ATTR_PATTERNS = RDFA_ATTRS.map(
   (attr) => new RegExp(`\\b${attr}=(?:"([^"]*)"|'([^']*)')`, "i"),
 );
+
+/** Yield `{ term, prefix, local }` for each prefixed CURIE token in an RDFa attribute value. */
+export function* extractCuries(value) {
+  for (const term of String(value ?? "").split(/\s+/)) {
+    if (!term || RDFA_BARE_TERMS.has(term) || !term.includes(":")) continue;
+    if (RDFA_IRI_RE.test(term)) continue;
+    const colon = term.indexOf(":");
+    yield { term, prefix: term.slice(0, colon), local: term.slice(colon + 1) };
+  }
+}
 
 function stripNonContent(html) {
   let cleaned = String(html ?? "");
@@ -103,10 +113,7 @@ export function pruneRdfaPrefixes(html, prefixes = PREFIXES) {
   const cleaned = stripNonContent(html);
   const used = new Set();
   const addTerms = (value) => {
-    for (const term of value.split(/\s+/)) {
-      if (!term || BARE_TERMS.has(term) || !term.includes(":")) continue;
-      if (IRI.test(term)) continue;
-      const prefix = term.slice(0, term.indexOf(":"));
+    for (const { prefix } of extractCuries(value)) {
       if (Object.hasOwn(prefixes, prefix)) used.add(prefix);
     }
   };

@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { parseDeclaredUvDeps } from "../scripts/site/check-agent-docs.mjs";
 import { checkDocument } from "../scripts/site/check-document.mjs";
 import { findLocalPaths } from "../scripts/site/check-no-local-paths.mjs";
 
@@ -114,6 +115,26 @@ test("check-document flags one link name leading to two places, and not one lead
   assert.ok(!named.some((i) => /different places/.test(i)));
 });
 
+test("check-document supports boolean sandbox, unquoted img attrs, and entity-decoded aria-label ambiguity", () => {
+  const valid = checkDocument(
+    '<!DOCTYPE html><html lang="en"><head><title>T</title>' +
+      '<meta name="description" content="d"><link rel="canonical" href="https://example.org/"></head>' +
+      '<body><a class="skip-link" href="#main">Skip</a><main id="main"><h1>Heading</h1>' +
+      '<img src="/x.png" width=100 height=100 alt=ok>' +
+      '<iframe title="Demo" sandbox src="/embed"></iframe></main></body></html>',
+  );
+  assert.deepEqual(valid, []);
+
+  const ambiguous = checkDocument(
+    '<!DOCTYPE html><html lang="en"><head><title>T</title>' +
+      '<meta name="description" content="d"><link rel="canonical" href="https://example.org/"></head>' +
+      '<body><a class="skip-link" href="#main">Skip</a><main id="main"><h1>Heading</h1>' +
+      '<a href="/one" aria-label="A &amp; B">First</a>' +
+      '<a href="/two">A &amp; B</a></main></body></html>',
+  );
+  assert.ok(ambiguous.some((i) => /lead to 2 different places/.test(i)));
+});
+
 test("check-agent-endpoints fails when advertised endpoints are absent from built output", (t) => {
   const dir = tempDir(t, "empty-endpoints-site-");
   writeFileSync(join(dir, "index.html"), "<html></html>");
@@ -134,5 +155,26 @@ test("findLocalPaths detects macOS, Windows, and Linux home-directory paths", ()
   assert.deepEqual(
     hits.map((h) => h.kind),
     ["macOS home", "Windows home", "Linux home"],
+  );
+});
+
+test("parseDeclaredUvDeps parses EOF dependency-groups and ignores literal Z", () => {
+  const toml = [
+    "[project]",
+    'dependencies = [',
+    '  "pyyaml>=6.0.4",',
+    "]",
+    "",
+    "[dependency-groups]",
+    "dev = [",
+    '  "zizmor>=1.0", # Z-check',
+    '  "Zenodo>=1.0",',
+    '  "pytest>=9.2.0",',
+    "]",
+  ].join("\n");
+  const deps = parseDeclaredUvDeps(toml);
+  assert.deepEqual(
+    [...deps].sort(),
+    ["pytest", "pyyaml", "zenodo", "zizmor"],
   );
 });

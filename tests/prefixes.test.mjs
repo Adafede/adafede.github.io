@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PREFIXES, pruneRdfaPrefixes } from "../src/lib/prefixes.mjs";
+import { PREFIXES, extractCuries, pruneRdfaPrefixes } from "../src/lib/prefixes.mjs";
 
 const ALL_PREFIXES = Object.entries(PREFIXES)
   .map(([prefix, iri]) => `${prefix}: ${iri}`)
@@ -74,4 +74,16 @@ test("pruneRdfaPrefixes returns documents without an html prefix attribute uncha
   const html =
     '<!doctype html><html lang="en"><head><meta http-equiv="refresh" content="0;url=/"></head><body></body></html>';
   assert.equal(pruneRdfaPrefixes(html), html);
+});
+
+test("extractCuries yields only prefixed CURIEs, skipping bare terms and IRIs", () => {
+  const curies = [
+    ...extractCuries(
+      "role xml:lang https://schema.org/Person mailto:a@b.c wd:Q97455964 cito:usesMethodIn plain",
+    ),
+  ];
+  assert.deepEqual(curies, [
+    { term: "wd:Q97455964", prefix: "wd", local: "Q97455964" },
+    { term: "cito:usesMethodIn", prefix: "cito", local: "usesMethodIn" },
+  ]);
 });
