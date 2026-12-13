@@ -4,6 +4,7 @@ import {
   elementText,
   firstElement,
   htmlText,
+  parseTagAttrs,
   removeComments,
   removeScriptAndStyle,
 } from "../scripts/site/html.mjs";
@@ -54,4 +55,16 @@ test("removes HTML comments iteratively so new comment boundaries do not survive
   const crafted = "a<!<!-- -->--b-->e";
   assert.equal(removeComments(crafted), "ae");
   assert.equal(htmlText(`<p>${crafted}</p>`), "ae");
+});
+
+test("parseTagAttrs handles quoted, unquoted, boolean, entities, and quoted attribute lookalikes", () => {
+  const attrs = parseTagAttrs(
+    '<IMG SRC="/a&amp;b.png" width=100 title=\'alt="fake"\' data-flag sandbox alt="real" alt="dup"/>',
+  );
+  assert.equal(attrs.get("src"), "/a&b.png");
+  assert.equal(attrs.get("width"), "100");
+  assert.equal(attrs.get("title"), 'alt="fake"');
+  assert.equal(attrs.get("data-flag"), "");
+  assert.equal(attrs.has("sandbox"), true);
+  assert.equal(attrs.get("alt"), "real");
 });

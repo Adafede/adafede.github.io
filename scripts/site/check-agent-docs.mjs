@@ -17,27 +17,31 @@
 import { readFileSync, existsSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const targets = process.argv.slice(2);
-if (!targets.length) targets.push("AGENTS.md");
 
-const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
-const scripts = pkg.scripts ?? {};
-const pyproject = readFileSync(join(ROOT, "pyproject.toml"), "utf-8");
-const trackedBasenames = new Set(
-  execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf-8" })
-    .split("\0")
-    .filter(Boolean)
-    .map((p) => basename(p)),
-);
+function loadDocContext() {
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
+  const pyproject = readFileSync(join(ROOT, "pyproject.toml"), "utf-8");
+  const trackedBasenames = new Set(
+    execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf-8" })
+      .split("\0")
+      .filter(Boolean)
+      .map((p) => basename(p)),
+  );
+  return {
+    scripts: pkg.scripts ?? {},
+    declaredUvDeps: parseDeclaredUvDeps(pyproject),
+    trackedBasenames,
+  };
+}
 
 /** Extract declared package names from `[project].dependencies` and `[dependency-groups]`. */
-function parseDeclaredUvDeps(toml) {
+export function parseDeclaredUvDeps(toml) {
   const declared = new Set();
   const blockRe =
-    /(?:^dependencies\s*=\s*\[([\s\S]*?)\]|^\[dependency-groups\][\s\S]*?(?=\n\[|\Z))/gm;
+    /(?:^dependencies\s*=\s*\[([\s\S]*?)\]|^\[dependency-groups\][\s\S]*?(?=\r?\n\[|$(?![\s\S])))/gm;
   for (const block of toml.matchAll(blockRe)) {
     for (const item of block[0].matchAll(/"([A-Za-z0-9._-]+)(?:\[[^\]]+\])?(?:[\s<>=!~;,]|")/g)) {
       declared.add(item[1].toLowerCase());
@@ -46,14 +50,22 @@ function parseDeclaredUvDeps(toml) {
   return declared;
 }
 
-const declaredUvDeps = parseDeclaredUvDeps(pyproject);
+const isMain =
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
-let failed = 0;
-for (const target of targets) failed += checkDoc(target);
-process.exit(failed ? 1 : 0);
+if (isMain) {
+  const targets = process.argv.slice(2);
+  if (!targets.length) targets.push("AGENTS.md");
+  const context = loadDocContext();
+  let failed = 0;
+  for (const target of targets) failed += checkDoc(target, context);
+  process.exit(failed ? 1 : 0);
+}
 
 /** Report every unresolved command or path in one file; 1 if any, else 0. */
-function checkDoc(target) {
+export function checkDoc(target, context = loadDocContext()) {
+  const { scripts, declaredUvDeps, trackedBasenames } = context;
   const doc = join(ROOT, target);
 
   if (!existsSync(doc)) {

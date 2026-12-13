@@ -2,7 +2,7 @@
 Optimise the post screenshots for the Eleventy build.
 
 The Eleventy build serves these directly, so this emits WebP with intrinsic
-dimensions when cwebp is available. Otherwise it keeps the ONGs and still adds
+dimensions when cwebp is available. Otherwise it keeps the PNG files and still adds
 their intrinsic dimensions to prevent layout shifts.
 
 The original screenshots live under images/; WebP copies are written to
@@ -58,7 +58,9 @@ def main() -> int:
     if converter:
         TARGET_DIR.mkdir(parents=True, exist_ok=True)
     else:
-        logger.info("  ! cwebp not installed; keeping ONGs with intrinsic dimensions")
+        logger.info(
+            "  ! cwebp not installed; keeping PNG files with intrinsic dimensions",
+        )
 
     rendered: dict[str, tuple[str, str | None]] = {}
 

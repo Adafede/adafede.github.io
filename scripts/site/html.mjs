@@ -139,6 +139,24 @@ export function htmlText(html, { separateTags = false } = {}) {
   return decodeEntities(stripped).replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Parse attributes from a single opening HTML tag into a lowercase-keyed Map.
+ * Preserves the first occurrence per name (per HTML5) and decodes entities.
+ */
+export function parseTagAttrs(tag) {
+  const attrs = new Map();
+  const body = String(tag ?? "")
+    .replace(/^<[a-zA-Z][\w:-]*/, "")
+    .replace(/\s*\/?>$/, "");
+  for (const attr of body.matchAll(ATTR_RE)) {
+    const name = attr[1].toLowerCase();
+    if (!attrs.has(name)) {
+      attrs.set(name, decodeEntities(attr[2] ?? attr[3] ?? attr[4] ?? ""));
+    }
+  }
+  return attrs;
+}
+
 export function firstElement(html, tagName) {
   const tag = String(tagName).toLowerCase();
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
