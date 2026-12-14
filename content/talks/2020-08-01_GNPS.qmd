@@ -1,0 +1,15 @@
+---
+title: Taxonomically Informed Scoring Enhances Confidence in Natural Products
+  Annotation
+venue: 1st GNPS user meeting
+date: 2020-08-01
+categories:
+  - Talk
+metadata-files:
+  - ../entities/authors/AdrianoRutz_unige_pharm_wolfender.yml
+  - ../entities/affiliations/unige_pharm_wolfender.yml
+description: |
+  My first online meeting! Amazing experience!
+
+  [Recording on YouTube](https://youtu.be/4HMjK4Js8xI?t=5287).
+---

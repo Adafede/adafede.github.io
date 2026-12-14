@@ -1,0 +1,70 @@
+---
+title: Discovery of metabolites prevails amid in-source fragmentation
+type: correspondence
+venue: Nature Metabolism
+date: 2025-02-28
+doi: 10.1038/s42255-025-01239-4
+cv-equal-contributors:
+  - Yasin El Abiead
+  - Adriano Rutz
+qid: Q139488578
+image: https://media.springernature.com/full/springer-static/image/art%3A10.1038%2Fs42255-025-01239-4/MediaObjects/42255_2025_1239_Fig1_HTML.png
+image-alt: Article's Graphical Abstract
+categories:
+  - In Source Fragmentation
+  - Metabolomics
+  - Liquid Chromatography-Tandem Mass Spectrometry
+metadata-files:
+  - ../../entities/authors/YasinElAbiead_ucsd_skaggs_dorrestein_eq.yml
+  - ../../entities/authors/AdrianoRutz_ethz_imsb_zamboni_eq.yml
+  - ../../entities/authors/SimoneZuffa_ucsd_skaggs_dorrestein.yml
+  - ../../entities/authors/BasharAmer_thermo.yml
+  - ../../entities/authors/ShipeiXing_ucsd_skaggs_dorrestein.yml
+  - ../../entities/authors/CorinnaBrungs_cas_iocb_pluskal.yml
+  - ../../entities/authors/RobinSchmid_cas_iocb_pluskal.yml
+  - ../../entities/authors/MarioCorreia_ethz_imsb_zamboni.yml
+  - ../../entities/authors/AndresCarballo_ucsd_skaggs_dorrestein.yml
+  - ../../entities/authors/AmirZarrinpar_ucsd.yml
+  - ../../entities/authors/HelenaManocchio_ucsd_skaggs_dorrestein.yml
+  - ../../entities/authors/MichaelWitting_hzm.yml
+  - ../../entities/authors/IpsitaMohanty_ucsd.yml
+  - ../../entities/authors/TomasPluskal_cas_iocb_pluskal.yml
+  - ../../entities/authors/WoutBittremieux_antwerp_cs.yml
+  - ../../entities/authors/RobKnight_ucsd.yml
+  - ../../entities/authors/AndrewPatterson_psu_bmb_vet.yml
+  - ../../entities/authors/JustinVanDerHooft_MULTI.yml
+  - ../../entities/authors/SebastianBoecker_fsu_jena_cs_boecker.yml
+  - ../../entities/authors/WarwickDunn_uliv.yml
+  - ../../entities/authors/RogerLinington_sfu.yml
+  - ../../entities/authors/DavidWishart_ualberta.yml
+  - ../../entities/authors/JeanLucWolfender_unige_pharm_wolfender.yml
+  - ../../entities/authors/OliverFiehn_ucd.yml
+  - ../../entities/authors/NicolaZamboni_ethz_imsb_zamboni.yml
+  - ../../entities/authors/PieterDorrestein_ucsd_skaggs_dorrestein.yml
+  - ../../entities/affiliations/ucsd_skaggs_dorrestein.yml
+  - ../../entities/affiliations/ethz_imsb_zamboni.yml
+  - ../../entities/affiliations/thermo.yml
+  - ../../entities/affiliations/cas_iocb_pluskal.yml
+  - ../../entities/affiliations/ucsd.yml
+  - ../../entities/affiliations/hzm.yml
+  - ../../entities/affiliations/antwerp_cs.yml
+  - ../../entities/affiliations/psu_bmb_vet.yml
+  - ../../entities/affiliations/wageningen_bioinformatics.yml
+  - ../../entities/affiliations/joburg_biochem.yml
+  - ../../entities/affiliations/fsu_jena_cs_boecker.yml
+  - ../../entities/affiliations/uliv.yml
+  - ../../entities/affiliations/sfu.yml
+  - ../../entities/affiliations/ualberta.yml
+  - ../../entities/affiliations/unige_pharm_wolfender.yml
+  - ../../entities/affiliations/ucd.yml
+nocite: |
+  @ElAbiead2025a
+---
+
+```{=html}
+<iframe width="100%"
+        height="100%"
+        src="https://qlever.scholia.wiki/work/{{< meta qid >}}"
+        title="Scholia entry">
+</iframe>
+```

@@ -1,6 +1,7 @@
 # 0002: Dual build pipelines and PDF rendering contract
 
-Date: 2026-12-06 Status: Accepted
+Date: 2026-12-06 Status: Superseded by [ADR
+0003](0003-single-eleventy-architecture.md)
 
 ## Context
 
@@ -24,7 +25,7 @@ CI when `quarto` was missing.
 
 1. Keep both pipelines functional and bug-free until a maintainer explicitly
    decides to retire the legacy Codeberg/Quarto HTML build (tracked in
-   [QUESTIONS.md](../../QUESTIONS.md), `H-02`).
+   [docs/questions.md](../questions.md), `H-02`).
 2. Make `scripts/site/render-pdfs.mjs` accept `--require-quarto` (or
    `REQUIRE_PDFS=1`): when set, a missing `quarto` binary fails with a non-zero
    exit code; when unset, local HTML development and non-TeX CI checks

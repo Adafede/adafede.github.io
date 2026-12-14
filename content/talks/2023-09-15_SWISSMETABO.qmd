@@ -1,0 +1,16 @@
+---
+title: Prior Knowledge as a Compass Guiding Untargeted Metabolomics
+venue: Swiss Metabolomics Society Annual Meeting
+date: 2023-09-15
+location: Zurich, Switzerland
+categories:
+  - Poster
+metadata-files:
+  - ../entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
+  - ../entities/authors/VincenWu_ethz_imsb_zamboni.yml
+  - ../entities/authors/NicolaZamboni_ethz_imsb_zamboni_corr.yml
+  - ../entities/affiliations/ethz_imsb_zamboni.yml
+description: >
+  Poster presented at the [Swiss Metabolomics Society Annual
+  Meeting](https://swiss-metabolomics.ch/annual-meeting).
+---

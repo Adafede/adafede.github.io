@@ -1,0 +1,15 @@
+---
+title: Chemical Compounds and Their Links to Taxa on Wikidata
+venue: “Knowledge Graphs for Plant and Microbiome Multiomics” Symposium
+date: 2025-10-14
+location: Wageningen, the Netherlands
+categories:
+  - Talk
+metadata-files:
+  - ../entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
+  - ../entities/affiliations/ethz_imsb_zamboni.yml
+description: >
+  Given at the “Knowledge Graphs for Plant and Microbiome Multiomics” Symposium.
+
+  [Slides](https://adafede.github.io/my-presentations/20251014_wageningen/index.html).
+---

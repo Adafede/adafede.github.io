@@ -69,9 +69,9 @@ jobs:
       - run: bun run build:all
 
       # After the build, not before: sitemap, listing-feeds and rendered-content
-      # read src/content/ and _eleventy_site/. Run earlier, they skipped on the
+      # read build/content/ and dist/. Run earlier, they skipped on the
       # clean checkout and a skip is not a failure. With CI set they fail instead.
-      - run: node --test tests/
+      - run: node --test tests/js/
 
       - run: bun run check:contrast
 
@@ -80,7 +80,7 @@ jobs:
       - run: bun run check:document
 
       - run: |
-          python3 -m http.server 8080 --directory _eleventy_site &
+          python3 -m http.server 8080 --directory dist &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           node -e '
