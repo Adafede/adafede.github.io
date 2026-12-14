@@ -1,0 +1,18 @@
+---
+title: Where is the “L” in “ORD”?
+venue: Swiss Academy of Sciences (SCNAT) symposium "Open Research Data – are
+  we on track?"
+date: 2024-05-31
+location: Bern, Switzerland
+categories:
+  - Talk
+metadata-files:
+  - ../entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
+  - ../entities/affiliations/ethz_imsb_zamboni.yml
+description: >
+  Given at the Swiss Academy of Sciences (SCNAT) symposium "Open Research Data –
+  are we on track?".
+
+  [Slides
+  (PDF)](https://adafede.github.io/my-presentations/20240531_bern/20240531_bern.pdf).
+---

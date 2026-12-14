@@ -45,7 +45,7 @@ hooks = [{ id = "tombi-format" }, { id = "tombi-lint" }]
 [[repos]]
 repo = "https://github.com/crate-ci/typos"
 rev = "v1.53.0"
-hooks = [{ id = "typos" }]
+hooks = [{ id = "typos", args = ["--config", "config/typos.toml", "--force-exclude"] }]
 
 [[repos]]
 repo = "https://github.com/shellcheck-py/shellcheck-py"
@@ -59,15 +59,15 @@ hooks = [
   # Fails when AGENTS.md names a bun script, a uv tool, a node file or a repo
   # path that does not exist. This is what keeps the instruction file from
   # rotting: it was already stale four ways before this existed.
-  { id = "check-agent-docs", name = "check-agent-docs", language = "system", entry = "node scripts/site/check-agent-docs.mjs AGENTS.md README.md", pass_filenames = false, files = '^(AGENTS\.md|README\.md|package\.json|pyproject\.toml|scripts/site/check-agent-docs\.mjs)$' },
+  { id = "check-agent-docs", name = "check-agent-docs", language = "system", entry = "node scripts/checks/agent-docs.mjs AGENTS.md README.md", pass_filenames = false, files = '^(AGENTS\.md|README\.md|package\.json|pyproject\.toml|scripts/checks/agent-docs\.mjs)$' },
   # Blocks absolute home-directory paths (`/Users/…`, `C:\Users\…`, `/home/…`) from
   # being committed. They leak the local username, break on every other
   # machine, and mean a shell command was pasted rather than written.
-  { id = "check-no-local-paths", name = "check-no-local-paths", language = "system", entry = "node scripts/site/check-no-local-paths.mjs", pass_filenames = false, always_run = true },
-  # The endpoints under .well-known/ and the llm*.txt files are published as
+  { id = "check-no-local-paths", name = "check-no-local-paths", language = "system", entry = "node scripts/checks/no-local-paths.mjs", pass_filenames = false, always_run = true },
+  # The endpoints under static/.well-known/ and static/llm*.txt are published as
   # site content, for whatever reads them. Nothing else checks that the URLs
   # they advertise still exist.
-  { id = "check-agent-endpoints", name = "check-agent-endpoints", language = "system", entry = "node scripts/site/check-agent-endpoints.mjs --if-built", pass_filenames = false, files = '^(\.well-known/.*|llm.*\.txt)$' },
+  { id = "check-agent-endpoints", name = "check-agent-endpoints", language = "system", entry = "node scripts/checks/agent-endpoints.mjs --if-built", pass_filenames = false, files = '^static/(\.well-known/.*|llm.*\.txt)$' },
 ]
 
 [[repos]]
@@ -78,11 +78,11 @@ rev = "v3.30.0"
 id = "vale"
 name = "vale sync"
 pass_filenames = false
-args = ["sync"]
+args = ["--config=config/vale.ini", "sync"]
 
 [[repos.hooks]]
 id = "vale"
-args = ["--output=line", "--minAlertLevel=error"]
+args = ["--config=config/vale.ini", "--output=line", "--minAlertLevel=error"]
 
 [[repos]]
 repo = "https://github.com/zizmorcore/zizmor-pre-commit"

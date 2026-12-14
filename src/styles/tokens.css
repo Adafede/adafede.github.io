@@ -1,0 +1,126 @@
+/*
+ * Design system for the Eleventy build.
+ *
+ * Performance model: https://www.speedlify.dev/ — itself an Eleventy site and
+ * the performance target for this project. The techniques taken from it:
+ *
+ *   - All CSS is inlined into <head> by the build (see inline-css.mjs), so there
+ *     is no render-blocking request. speedlify.dev ships zero stylesheets.
+ *   - Colour tokens are literal values, repeated per theme, so automated
+ *     contrast checks can resolve them (see the note above the dark block).
+ *   - System font stacks only: no webfont request, no FOUT, no layout shift.
+ *   - `color-scheme` declared in meta *and* CSS so the UA paints the right
+ *     backdrop before the stylesheet is parsed.
+ *   - A restrained radius scale and no shadows in the resting state.
+ *
+ * Every text/background pair is verified by scripts/checks/contrast.mjs,
+ * which parses both light and dark token blocks rather than trusting the values.
+ *
+ * Contrast targets: 4.5:1 for text, 3:1 for borders and other non-text.
+ */
+
+/* ------------------------------------------------------------------ tokens */
+
+:root {
+  /* The UA keys form controls, scrollbars and the canvas backdrop off this.
+     `light dark` tells it the page supports both and to follow the operating
+     system, which is exactly what the token blocks below do too. */
+  color-scheme: light dark;
+
+  /* Type. System stacks only — no webfont, so no request and no shift.
+     Body is serif, headings and metadata are sans: the split that gives a page
+     a printed feel without giving up interface clarity. */
+  --sans:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --serif: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Fluid scale: ~1.2 ratio between steps, interpolated across the viewport. */
+  --step--2: clamp(0.72rem, 0.7rem + 0.08vw, 0.78rem);
+  --step--1: clamp(0.85rem, 0.83rem + 0.1vw, 0.92rem);
+  --step-0: clamp(1.05rem, 1.02rem + 0.16vw, 1.12rem);
+  --step-1: clamp(1.26rem, 1.21rem + 0.26vw, 1.4rem);
+  --step-3: clamp(1.81rem, 1.67rem + 0.68vw, 2.2rem);
+  --step-4: clamp(2.18rem, 1.94rem + 1.12vw, 2.76rem);
+
+  /* A slightly wider scale than before: the pages had more air than they had
+     hierarchy, which reads as unfinished rather than calm. */
+  --space-3xs: 0.25rem;
+  --space-2xs: 0.5rem;
+  --space-xs: 0.75rem;
+  --space-s: 1rem;
+  --space-m: 1.75rem;
+  --space-l: 2.75rem;
+  --space-xl: 4.25rem;
+  --space-2xl: 6.5rem;
+
+  /* Two widths: a narrower column for prose, a slightly wider one for listings
+     that carry a metadata gutter. Both are within a comfortable line length. */
+  --measure: 66ch;
+  --wide: 68rem;
+
+  /* Restrained. Cards get a hairline and a whisper of shadow; only genuinely
+     floating things (skip link, dialogs) get a real corner. */
+  --radius: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  /* --bg is mirrored in two places that cannot read it: the two
+     <meta name="theme-color"> tags in src/site/_includes/base.njk (browser
+     chrome) and the `color-scheme` backdrop. Change --bg here or in the dark
+     block below and update the matching theme-color value, or the address bar
+     tints the wrong colour. */
+  --bg: #faf8f5;
+  --surface: #ffffff;
+  --surface-sunken: #f3f0ea;
+  --border: #e6e1d8;
+  --border-strong: #544f46;
+  --text: #1b1a17;
+  --text-muted: #4b463e;
+  --text-faint: #524d44;
+  --link: #095275;
+  --link-visited: #6b3d75;
+  --brand: #095275;
+  --brand-ink: #ffffff;
+  --brand-soft: #ebf3f7;
+  --focus: #095275;
+  --mark: #fdf0c8;
+  --code-bg: #f3f0ea;
+  /* Outline on the expertise circles. Grey rather than white: white reads as a
+     hard cut across the pale fills. Sized to sit entirely inside the gap the
+     generator leaves between circles — see .expertise__pack a circle. */
+  --expertise-stroke: rgb(28 26 22 / 0.14);
+  --shadow: 0 1px 2px rgb(27 26 23 / 0.04);
+}
+
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #100f12;
+    --surface: #17161a;
+    --surface-sunken: #0a0a0c;
+    --border: #2b2a30;
+    --border-strong: #a29ca9;
+    --text: #ecebe7;
+    --text-muted: #a8a49b;
+    --text-faint: #a49f96;
+    --link: #8ccbef;
+    --link-visited: #d3abe2;
+    --brand: #8ccbef;
+    --brand-ink: #08131a;
+    --brand-soft: #16242c;
+    --focus: #9fd6f5;
+    --mark: #4a3f16;
+    --code-bg: #131216;
+    /* The circle fills are the same pale pastels in both themes, so on a dark
+       page the outline flips to white to sit behind them instead of cutting
+       across them. */
+    --expertise-stroke: rgb(255 255 255 / 0.18);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  }
+}
+
+/* The palette is the `:root` light values and the dark override above, chosen
+   by the operating system. There is no theme control: a scriptless override
+   cannot survive navigation, so it would flash back to the OS choice on every
+   link — see the note in base.njk. */

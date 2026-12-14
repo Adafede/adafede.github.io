@@ -1,0 +1,53 @@
+---
+title: >-
+  Scalability of mass spectrometry-based metabolomics for natural extracts
+  libraries exploration: current status, challenges, and opportunities
+type: article
+venue: Natural Product Reports
+date: 2025-09-15
+doi: 10.1039/D5NP00034C
+qid: Q138348592
+image: https://ars.els-cdn.com/content/image/1-s2.0-S0265056826000231-d5np00034c-f5_lrg.gif
+image-alt: Graphical abstract
+categories:
+  - Bioinformatics
+  - Metabolite Annotation
+  - Metabolomics
+  - Liquid Chromatography-Tandem Mass Spectrometry
+  - Natural Extracts
+metadata-files:
+  - ../../entities/authors/AdrianoRutz_ethz_imsb_zamboni_corr.yml
+  - ../../entities/authors/WoutBittremieux_antwerp_cs.yml
+  - ../../entities/authors/RobinSchmid_MULTI.yml
+  - ../../entities/authors/OlivierCailloux_dauphine_lamsade.yml
+  - ../../entities/authors/JustinVanDerHooft_MULTI.yml
+  - ../../entities/authors/MehdiBeniddir_parissaclay_biocis_corr.yml
+  - ../../entities/affiliations/ethz_imsb_zamboni.yml
+  - ../../entities/affiliations/antwerp_cs.yml
+  - ../../entities/affiliations/cas_iocb_pluskal.yml
+  - ../../entities/affiliations/mzio.yml
+  - ../../entities/affiliations/dauphine_lamsade.yml
+  - ../../entities/affiliations/wageningen_bioinformatics.yml
+  - ../../entities/affiliations/joburg_biochem.yml
+  - ../../entities/affiliations/parissaclay_biocis.yml
+abstract: >
+  This review explores the potential of bioinformatics and chemoinformatics
+  tools to advance the exploration of natural extracts libraries (NELs).
+  Although metabolomics has become a term used routinely in natural product (NP)
+  research, the field remains focused on individual molecules or small sets of
+  compounds, which restricts scalability. This narrow focus is mirrored in the
+  computational handling of generated data, limiting broader insights. By
+  challenging the traditional molecule-first paradigm—a framework historically
+  shaped by practical constraints—we present our vision of using computational
+  approaches to unlock the full potential of NELs, now and in the future.
+nocite: |
+  @Rutz2025b
+---
+
+```{=html}
+<iframe width="100%"
+        height="100%"
+        src="https://qlever.scholia.wiki/work/{{< meta qid >}}"
+        title="Scholia entry">
+</iframe>
+```

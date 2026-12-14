@@ -20,7 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
-      TEXINPUTS: "_texlocal:"
     permissions:
       contents: read
     steps:
@@ -63,13 +62,6 @@ jobs:
         with:
           enable-cache: false
 
-      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
-      - uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
-        with:
-          extra-packages: |
-            any::knitr
-            any::rmarkdown
-
       - uses: pandoc/actions/setup@86321b6dd4675f5014c611e05088e10d4939e09e
 
       - uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b
@@ -85,12 +77,12 @@ jobs:
           REQUIRE_PDFS: "1"
         run: bun run build:all
 
-      - run: echo "# This file prevents GitHub Pages from running Jekyll." > _eleventy_site/.nojekyll
+      - run: echo "# This file prevents GitHub Pages from running Jekyll." > dist/.nojekyll
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         if: github.event_name != 'pull_request'
         with:
-          path: _eleventy_site/
+          path: dist/
           # Default excludes dotdirs, so /.well-known (ai-catalog, security.txt,
           # agent-skills) never reached Pages while HTML still linked to them.
           include-hidden-files: true

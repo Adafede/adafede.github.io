@@ -1,0 +1,57 @@
+---
+title: "**SAPID**: a **S**trategy to **A**nalyze **P**lant Extracts Taste **I**n
+  **D**epth. Application to the complex taste of *Swertia chirayita* (Roxb.)
+  H.Karst."
+type: article
+venue: Current Research in Food Science
+date: 2025-04-05
+doi: 10.1016/j.crfs.2025.101043
+qid: Q138348705
+image: https://raw.githubusercontent.com/Adafede/sapid/refs/heads/main/man/figures/sapid-workflow.svg
+image-alt: SAPID's Workflow
+categories:
+  - Chemical Composition
+  - Fractionation
+  - Metabolite Annotation
+  - Metabolomics
+  - Liquid Chromatography-Tandem Mass Spectrometry
+  - Natural Extracts
+  - NMR
+  - Taste
+metadata-files:
+  - ../../entities/authors/AdrianoRutz_MULTI_corr.yml
+  - ../../entities/authors/PascaleDeneulin_hesso_changins_bach.yml
+  - ../../entities/authors/IvanoTonutti_tradall.yml
+  - ../../entities/authors/BenoitBach_hesso_changins_bach.yml
+  - ../../entities/authors/JeanLucWolfender_unige_pharm_wolfender_corr.yml
+  - ../../entities/affiliations/unige_pharm_wolfender.yml
+  - ../../entities/affiliations/ethz_imsb_zamboni.yml
+  - ../../entities/affiliations/hesso_changins_bach.yml
+  - ../../entities/affiliations/tradall.yml
+abstract: >
+  Analyzing bitterness is challenging because of the diverse range of bitter
+  compounds, the variability in sensory perception, and its complex interaction
+  with other tastes. To address this, we developed an untargeted approach to
+  deconvolute the taste and molecular composition of complex plant extracts. We
+  applied our methodology to an ethanolic extract of *Swertia chirayita* (Roxb.)
+  H.Karst., a plant recognized for its distinctive bitterness. Chemical
+  characterization was performed through nuclear magnetic resonance spectroscopy
+  experiments together with untargeted liquid chromatography-high resolution
+  tandem mass spectrometry analysis coupled to a charged aerosol detector. After
+  clustering the fractions based on chemical similarity, we performed free
+  sensory analysis and classical descriptive analysis on each cluster. Our
+  results confirmed the attribution of bitterness to iridoids and highlighted
+  the role of other important compounds in the overall taste. This method
+  provides a systematic approach for analyzing and potentially enhancing the
+  taste profiles of plant-based beverages.
+nocite: |
+  @Rutz2025a
+---
+
+```{=html}
+<iframe width="100%"
+        height="100%"
+        src="https://qlever.scholia.wiki/work/{{< meta qid >}}"
+        title="Scholia entry">
+</iframe>
+```

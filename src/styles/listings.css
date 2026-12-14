@@ -1,0 +1,506 @@
+/* ----------------------------------------------------------- entry listings */
+
+.entry-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--space-s);
+}
+
+.entry-list--grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+}
+
+/* A hairline-separated list rather than floating cards: denser, and it lets the
+   whole row act as one target without nesting interactive elements. */
+.entry {
+  position: relative;
+  padding: var(--space-s) var(--space-m);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  transition:
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+@media (hover: hover) {
+  .entry:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+  }
+}
+
+/* A card with artwork: the image sits above the text, cropped to a consistent
+   band so a row of cards lines up regardless of what each project uploaded. */
+.entry--with-image {
+  padding: var(--space-s);
+}
+
+/* The frame. Its size is fixed so a row of cards lines up, and the artwork is
+   fitted inside it rather than stretched to it. */
+.entry__media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 9rem;
+  padding: var(--space-2xs);
+  margin-block-end: var(--space-s);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* The artwork, at its own aspect ratio.
+   Neither dimension is set: the measured width and height on the <img> give the
+   browser the ratio, and the two maxima shrink it down proportionally to fit the
+   frame. Setting inline-size to 100% instead would pin the width and force the
+   ratio to be letterboxed, which is the thing this replaces. */
+.entry__image {
+  display: block;
+  /* Height is the definite one, width follows from the measured ratio, so the
+     artwork scales to fill the frame in both directions: up as well as down.
+     Only height is set, because an <img> with both dimensions set is
+     stretched to them rather than scaled, which would distort anything that is
+     not exactly the frame's shape. */
+  block-size: 8rem;
+  inline-size: auto;
+  /* A wide logo at 8rem tall would be wider than the card; the max shrinks it,
+     and the ratio carries the height down with it. */
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+
+.entry--with-image .entry__title {
+  margin-block-start: 0;
+}
+
+.entry__title {
+  font-size: var(--step-1);
+  margin: 0;
+  line-height: 1.25;
+}
+
+/* Card titles are text, not chrome. */
+.entry__title a {
+  color: var(--text);
+  text-decoration: none;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+
+.entry__title a:hover {
+  text-decoration: underline;
+}
+
+.entry__title a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* The stretched title link paints over the whole card, which is what makes the
+   card tappable anywhere. But a link that means something *other* than "open
+   the post" — the DOI, the PDF, an external project — has to be painted after
+   that overlay or it never receives the click: the overlay swallows it and the
+   reader lands on the post instead, which is not what the link says it does.
+
+   Positioning these raises them above the overlay, because they come later in
+   the document than the title that owns it. The date and author text alongside
+   are deliberately left alone: clicking those should still open the post.
+ */
+.entry__meta a {
+  position: relative;
+}
+
+.entry__meta {
+  margin-block-start: var(--space-3xs);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.entry__summary {
+  margin-block-start: var(--space-2xs);
+  color: var(--text);
+}
+
+/* -------------------------------------------------------------- publications */
+
+.publication-list {
+  display: grid;
+  gap: var(--space-l);
+}
+
+.publication {
+  display: grid;
+  gap: var(--space-3xs);
+  padding-block-end: var(--space-m);
+  border-block-end: 1px solid var(--border);
+}
+
+.publication + .publication {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 16rem;
+}
+
+.publication:last-child {
+  border-block-end: 0;
+}
+
+/* With cover art the card becomes two columns: text beside a thumbnail. */
+.publication--with-image {
+  grid-template-columns: minmax(0, 1fr) 11rem;
+  gap: var(--space-s) var(--space-m);
+  align-items: start;
+}
+
+.publication__image {
+  inline-size: 11rem;
+  block-size: 8rem;
+  object-fit: contain;
+  object-position: left center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3xs);
+}
+
+.publication__text {
+  min-inline-size: 0;
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.publication--with-image .publication__image {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.publication__title {
+  font-size: var(--step-1);
+  margin: 0;
+  line-height: 1.3;
+}
+
+/* Titles read as titles; the underline arrives on hover. */
+.publication__title a {
+  color: var(--text);
+  text-decoration: none;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+
+.publication__title a:hover {
+  text-decoration: underline;
+}
+
+.publication__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.publication__venue {
+  font-style: italic;
+}
+
+.publication__authors {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.mark {
+  text-decoration: none;
+  border: 0;
+  color: var(--text-muted);
+  font-size: 0.8em;
+}
+
+.publication__abstract {
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.publication__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+  margin: var(--space-3xs) 0 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+/* A DOI is longer than the column it sits in, so a value that would otherwise
+   stretch the card has to be allowed to break rather than overflow it. */
+.publication__links .identifier {
+  overflow-wrap: anywhere;
+}
+
+.publication-table {
+  font-size: var(--step--1);
+}
+
+/* One-line titles were 18px tall with the next row's link directly below:
+   under the 24×24px target minimum of WCAG 2.5.8. The padding makes each link
+   24px tall without moving the text. */
+.publication-table td a {
+  display: inline-block;
+  padding-block: 3px;
+}
+
+.publication-table th:first-child,
+.publication-table td:first-child {
+  white-space: nowrap;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.profiles {
+  margin-block-end: var(--space-l);
+  padding: var(--space-s);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.profiles__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-m);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.profiles__list li {
+  display: flex;
+  gap: var(--space-3xs);
+}
+
+.profiles__list li + li {
+  margin: 0;
+}
+
+/* Areas of expertise: a circle packing drawn at build time by
+   scripts/build/build_expertise.py. The circles carry the picture and the list
+   carries the content — the drawing is decorative, so it stays measurable and
+   the names stay selectable. */
+.home__expertise {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 34rem;
+}
+
+.expertise {
+  margin-block-start: var(--space-m);
+}
+
+.expertise__pack {
+  display: block;
+  inline-size: min(100%, 34rem);
+  block-size: auto;
+  margin-inline: auto;
+  /* Default label ink for light circles; inherited by <text> unless the
+     element carries its own fill="#ffffff" presentation attribute for dark
+     circles (an author fill rule on `text` itself would beat the attribute). */
+  fill: #000000;
+}
+
+.expertise__pack a {
+  cursor: pointer;
+}
+
+/* The outline is a hairline that lives entirely in the gap between circles.
+   The generator leaves GAP units between neighbouring fills and this stroke is
+   narrower than GAP, so adjacent outlines cannot collide across the join.
+   paint-order puts the stroke under the fill, leaving ~1px visible. */
+.expertise__pack a circle {
+  stroke: var(--expertise-stroke);
+  stroke-width: 2.2;
+  paint-order: stroke fill;
+  transition: opacity 0.15s ease;
+}
+
+/* Hovered or focused, highlight one circle at a time. */
+.expertise__pack a:hover circle,
+.expertise__pack a:focus-visible circle {
+  opacity: 0.82;
+  stroke: var(--brand);
+  stroke-width: 2.6;
+}
+
+.expertise__pack a text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-family: var(--sans);
+  font-weight: 600;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The accessible copy of the packing: off the page, in the tab order, and
+   shown the moment anything in it takes focus — so a keyboard user reaches
+   every topic, and a sighted one never sees a second list of the same names. */
+.expertise__list {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.expertise__list:focus-within {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  margin: var(--space-l) 0 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3xs) var(--space-l);
+  padding: var(--space-s);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  list-style: none;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.expertise__list li {
+  display: flex;
+  gap: var(--space-2xs);
+}
+
+.expertise__score {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .expertise__pack a circle {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------- event lists */
+
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.timeline > li {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-s);
+  padding-block: var(--space-xs);
+  border-block-end: 1px solid var(--border);
+  margin: 0;
+}
+
+.timeline > li:last-child {
+  border-block-end: 0;
+}
+
+.timeline time {
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline__authors,
+.event-detail__authors {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.timeline__authors {
+  margin-block-start: 2px;
+}
+
+.event-detail__authors {
+  margin-block-start: var(--space-2xs);
+  padding-block-end: var(--space-s);
+  border-block-end: 1px solid var(--border);
+}
+
+.event-detail__author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3xs) var(--space-2xs);
+  margin-block-end: var(--space-3xs);
+}
+
+.event-detail__author:last-child {
+  margin-block-end: 0;
+}
+
+.event-detail__affiliations {
+  display: block;
+  margin-block-start: 2px;
+}
+
+.timeline__venue {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+/* The description is secondary to the title: smaller, and set on its own line so
+   the two do not read as one block. */
+.timeline__summary {
+  margin-block-start: var(--space-3xs);
+  max-inline-size: 60ch;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.timeline__summary p {
+  margin: 0;
+}
+
+/* Only the entry title is de-emphasised. Scoped to the class rather than to
+   `.timeline a`, which would also flatten the links inside the description. */
+.timeline__title {
+  color: var(--text);
+  text-decoration: none;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+
+.timeline__title:hover {
+  text-decoration: underline;
+}
+
+/* Not sticky. A sticky heading sits on top of the entries that scroll beneath
+   it, which leaves the text's real background ambiguous — automated contrast
+   checking cannot resolve it and reports a failure that is not one. The year
+   rule carries the grouping just as well without the overlap. */
+.year-heading {
+  margin-block: var(--space-l) var(--space-3xs);
+  padding-block-end: var(--space-3xs);
+  font-family: var(--mono);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+  border-block-end: 1px solid var(--border-strong);
+}

@@ -1,0 +1,129 @@
+---
+title: >-
+  MITE: the Minimum Information about a Tailoring Enzyme database for capturing
+  specialized metabolite biosynthesis
+type: article
+venue: Nucleic Acids Research
+date: 2025-09-26
+doi: 10.1093/nar/gkaf969
+qid: Q138348474
+image: https://raw.githubusercontent.com/mite-standard/mite_web/refs/heads/main/app/static/images/workflow.svg
+image-alt: MITE's workflow
+categories:
+  - Bioinformatics
+  - Biocuration
+  - Biosynthesis
+  - Natural Products
+  - Open Science
+  - SMARTS
+metadata-files:
+  - ../../entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
+  - ../../entities/authors/DanielProbst_wageningen_bioinformatics.yml
+  - ../../entities/authors/CesarAguilar_monterrey_igl.yml
+  - ../../entities/authors/DanielAkiyama_unicamp_chem.yml
+  - ../../entities/authors/FabrizioAlberti_warwick_lifesci.yml
+  - ../../entities/authors/HannahAugustijn_MULTI.yml
+  - ../../entities/authors/NicoleAvalon_MULTI.yml
+  - ../../entities/authors/ChristineBeemelmanns_helmholtz_saarland.yml
+  - ../../entities/authors/HellenBertolettiBarbieri_unicamp_chem.yml
+  - ../../entities/authors/FriederikeBiermann_MULTI.yml
+  - ../../entities/authors/AlanBridge_sib.yml
+  - ../../entities/authors/EstebanCharriaGiron_MULTI.yml
+  - ../../entities/authors/RussellCox_hannover_orgchem.yml
+  - ../../entities/authors/MaxCrusemann_MULTI.yml
+  - ../../entities/authors/PaulMichaelDAgostino_helmholtz_saarland.yml
+  - ../../entities/authors/MarcFeuermann_sib.yml
+  - ../../entities/authors/JenniferGerke_hannover_orgchem.yml
+  - ../../entities/authors/KarinaGutierrezGarcia_MULTI.yml
+  - ../../entities/authors/JonathanHolme_sintef_bionano.yml
+  - ../../entities/authors/JiYeonHwang_frederick_mtp.yml
+  - ../../entities/authors/RiccardoIacovelli_vtt_biotech.yml
+  - ../../entities/authors/JulioCesarJeronimoBarbosa_unicamp_chem.yml
+  - ../../entities/authors/NavneetKaur_nabi_complab.yml
+  - ../../entities/authors/MartinKlapper_hki_paleobio.yml
+  - ../../entities/authors/AnnaMMoehler_hannover_orgchem.yml
+  - ../../entities/authors/AleksandraKorenskaia_tuebingen_imit_ibmi.yml
+  - ../../entities/authors/NoelKubach_tuebingen_imit_ibmi.yml
+  - ../../entities/authors/ByungTaeLee_kaist_ias.yml
+  - ../../entities/authors/CatarinaLoureiro_wageningen_bioinformatics.yml
+  - ../../entities/authors/ShrikantMantri_nabi_complab.yml
+  - ../../entities/authors/SimranNarula_nabi_complab.yml
+  - ../../entities/authors/DavidMeijer_wageningen_bioinformatics.yml
+  - ../../entities/authors/JorgeNavarroMunoz_wageningen_bioinformatics.yml
+  - ../../entities/authors/GiangSonNguyen_sintef_bionano.yml
+  - ../../entities/authors/SunainaPaliyal_nabi_complab.yml
+  - ../../entities/authors/MohitPanghal_nabi_complab.yml
+  - ../../entities/authors/LatikaRao_nabi_complab.yml
+  - ../../entities/authors/SimonSieber_uzh_chemistry.yml
+  - ../../entities/authors/NikaSokolova_groningen_chempharm.yml
+  - ../../entities/authors/SvenSowa_basel_pharmbio_hamburger.yml
+  - ../../entities/authors/JudithSzenei_dtu_biosustain.yml
+  - ../../entities/authors/BarbaraTerlouw_leiden_biology.yml
+  - ../../entities/authors/HeinerWeddeling_basel_pharmbio_hamburger.yml
+  - ../../entities/authors/JingweiYu_sustech_plantfood.yml
+  - ../../entities/authors/NadineZiemert_tuebingen_imit_ibmi.yml
+  - ../../entities/authors/TilmannWeber_dtu_biosustain.yml
+  - ../../entities/authors/KaiBlin_dtu_biosustain.yml
+  - ../../entities/authors/JustinVanDerHooft_MULTI.yml
+  - ../../entities/authors/MarnixMedema_wageningen_bioinformatics_corr.yml
+  - ../../entities/authors/MitjaZdouc_wageningen_bioinformatics_corr.yml
+  - ../../entities/affiliations/ethz_imsb_zamboni.yml
+  - ../../entities/affiliations/wageningen_bioinformatics.yml
+  - ../../entities/affiliations/joburg_biochem.yml
+  - ../../entities/affiliations/arizona_eeb.yml
+  - ../../entities/affiliations/basel_pharmbio_hamburger.yml
+  - ../../entities/affiliations/bonn_ipb.yml
+  - ../../entities/affiliations/carnegie_biosphere.yml
+  - ../../entities/affiliations/dtu_biosustain.yml
+  - ../../entities/affiliations/frankfurt_molbiosci.yml
+  - ../../entities/affiliations/frankfurt_pharmbio.yml
+  - ../../entities/affiliations/frederick_mtp.yml
+  - ../../entities/affiliations/groningen_chempharm.yml
+  - ../../entities/affiliations/hannover_orgchem.yml
+  - ../../entities/affiliations/helmholtz_saarland.yml
+  - ../../entities/affiliations/hki_paleobio.yml
+  - ../../entities/affiliations/uci_pharm.yml
+  - ../../entities/affiliations/kaist_ias.yml
+  - ../../entities/affiliations/leiden_biology.yml
+  - ../../entities/affiliations/loewe.yml
+  - ../../entities/affiliations/monterrey_igl.yml
+  - ../../entities/affiliations/nabi_complab.yml
+  - ../../entities/affiliations/scripps_cmbb.yml
+  - ../../entities/affiliations/sustech_plantfood.yml
+  - ../../entities/affiliations/sib.yml
+  - ../../entities/affiliations/sintef_bionano.yml
+  - ../../entities/affiliations/tuebingen_imit_ibmi.yml
+  - ../../entities/affiliations/unicamp_chem.yml
+  - ../../entities/affiliations/uzh_chemistry.yml
+  - ../../entities/affiliations/vtt_biotech.yml
+  - ../../entities/affiliations/warwick_lifesci.yml
+abstract: >
+  Secondary or specialized metabolites show extraordinary structural diversity
+  and potent biological activities relevant for clinical and industrial
+  applications. The biosynthesis of these metabolites usually starts with the
+  assembly of a core ‘scaffold’, which is subsequently modified by tailoring
+  enzymes to define the molecule’s final structure and, in turn, its biological
+  activity profile. Knowledge about reaction and substrate specificity of
+  tailoring enzymes is essential for understanding and computationally
+  predicting metabolite biosynthesis, but this information is usually scattered
+  in the literature. Here, we present MITE, the Minimum Information about a
+  Tailoring Enzyme database. MITE employs a comprehensive set of parameters to
+  annotate tailoring enzymes, defining substrate and reaction specificity by the
+  expressive reaction SMARTS (Simplified Molecular Input Line Entry System
+  Arbitrary Target Specification) chemical pattern language. Both human and
+  machine readable, MITE can be used as a knowledge base, for in silico
+  biosynthesis, or to train machine-learning applications, and tightly
+  integrates with existing resources. Designed as a community-driven and open
+  resource, MITE employs a rolling release model of data curation and expert
+  review. MITE is freely accessible at <https://mite.bioinformatics.nl/>.
+nocite: |
+  @Rutz2025c
+---
+
+```{=html}
+<iframe width="100%"
+        height="100%"
+        src="https://qlever.scholia.wiki/work/{{< meta qid >}}"
+        title="Scholia entry">
+</iframe>
+```

@@ -20,19 +20,17 @@ jobs:
       group: altdoc-${{ github.event_name != 'pull_request' || github.run_id }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
-      TEXINPUTS: "_texlocal:"
     permissions:
       contents: read
       id-token: write
       pages: write
 
     steps:
-      # Checkout repository
       - uses: https://github.com/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 1
           persist-credentials: false
-        # Install system dependencies and TeX Live
+
       - name: Install system dependencies
         env:
           DEBIAN_FRONTEND: noninteractive
@@ -42,10 +40,10 @@ jobs:
             nasm \
             libqpdf-dev \
             libxslt1-dev \
-            pandoc
+            pandoc \
+            webp
           wget https://mirror.ctan.org/systems/texlive/tlnet/update-tlmgr-latest.sh
           sudo sh update-tlmgr-latest.sh --accept
-          # Use a reliable explicit mirror instead of the dynamic pool
           sudo tlmgr option repository https://ctan.math.utah.edu/tex-archive/systems/texlive/tlnet
           sudo tlmgr update --self || sudo tlmgr update --self
           sudo tlmgr install \
@@ -62,25 +60,33 @@ jobs:
             xifthen
           sudo mktexlsr
 
-      # Cache R packages
-      - uses: https://github.com/actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: https://github.com/actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          path: ~/.cache/R
-          key: ${{ runner.os }}-r
+          node-version: 26
+          package-manager-cache: false
 
-      # Install R dependencies
-      - name: Install R dependencies
-        run: |
-          Rscript -e "install.packages('pak', repos='https://r-lib.github.io/p/pak/stable/')"
-          Rscript -e "pak::pkg_install(c('knitr','rmarkdown'))"
-      # Build the site
+      - uses: https://github.com/oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+
+      - uses: https://github.com/astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: false
+
+      - run: uv sync
+
+      - run: bun install --frozen-lockfile
+
       - name: Build site
-        run: uv run quarto render
-      # Deploy to Codeberg Pages
+        env:
+          REQUIRE_PDFS: "1"
+        run: bun run build:all
+
       - name: Deploy to Codeberg Pages
         if: github.event_name != 'pull_request'
         uses: actions/git-pages@v2
         with:
           site: https://adafede.codeberg.page/
           token: ${{ forge.token }}
-          source: _site/
+          source: dist/

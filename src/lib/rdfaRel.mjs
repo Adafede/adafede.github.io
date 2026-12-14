@@ -5,7 +5,7 @@
  * property, so `<a rel="sameAs me external" href="https://orcid.org/…">` says
  * three things about the person: sameAs, and two properties that do not
  * exist, `schema:me` and `schema:external`. Browsers, IndieWeb tools and the
- * ↗ cue in global.css need those tokens; the graph must not have them.
+ * ↗ cue in the stylesheet need those tokens; the graph must not have them.
  *
  * HTML+RDFa 1.1, §3.1, processing step 7: when an element carries `@property`
  * as well as `@rel`, the `@rel` values that are plain terms (not CURIEs or

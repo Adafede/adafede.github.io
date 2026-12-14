@@ -1,0 +1,76 @@
+---
+title: The LOTUS initiative for open knowledge management in natural products
+  research
+type: article
+venue: eLife
+date: 2022-05-26
+doi: 10.7554/eLife.70780
+qid: Q112143478
+image: https://upload.wikimedia.org/wikipedia/commons/f/f1/Lotus_initiative_1_graphical_abstract.svg
+image-alt: Logo of the LOTUS initiative
+categories:
+  - LOTUS
+  - Natural Products
+  - Open Science
+  - Wikidata
+  - Knowledge Graph
+metadata-files:
+  - ../../entities/authors/AdrianoRutz_unige_pharm_wolfender.yml
+  - ../../entities/authors/MariaSorokina_fsu_jena_iiac_steinbeck.yml
+  - ../../entities/authors/JakubGalgonek_cas_iiac_vondrasek.yml
+  - ../../entities/authors/DanielMietchen_MULTI.yml
+  - ../../entities/authors/EgonWillighagen_maastricht_bigcat.yml
+  - ../../entities/authors/ArnaudGaudry_unige_pharm_wolfender.yml
+  - ../../entities/authors/JamesGraham_chicago_pharm_pauli.yml
+  - ../../entities/authors/RalfStephan_oicr.yml
+  - ../../entities/authors/RodericPage_glasgow_ibahcm.yml
+  - ../../entities/authors/JiriVrondasek_cas_iiac_vondrasek.yml
+  - ../../entities/authors/ChristophSteinbeck_fsu_jena_iiac_steinbeck.yml
+  - ../../entities/authors/GuidoPauli_chicago_pharm_pauli.yml
+  - ../../entities/authors/JeanLucWolfender_unige_pharm_wolfender.yml
+  - ../../entities/authors/JonathanBisson_chicago_pharm_pauli_corr.yml
+  - ../../entities/authors/PierreMarieAllard_MULTI_corr.yml
+  - ../../entities/affiliations/unige_pharm_wolfender.yml
+  - ../../entities/affiliations/fsu_jena_iiac_steinbeck.yml
+  - ../../entities/affiliations/cas_iiac_vondrasek.yml
+  - ../../entities/affiliations/leibniz.yml
+  - ../../entities/affiliations/ronin.yml
+  - ../../entities/affiliations/uvirginia_datascience.yml
+  - ../../entities/affiliations/maastricht_bigcat.yml
+  - ../../entities/affiliations/chicago_pharm_pauli.yml
+  - ../../entities/affiliations/oicr.yml
+  - ../../entities/affiliations/glasgow_ibahcm.yml
+  - ../../entities/affiliations/unifr_biology_allard.yml
+abstract: >
+  Contemporary bioinformatic and chemoinformatic capabilities hold promise to
+  reshape knowledge management, analysis and interpretation of data in natural
+  products research. Currently, reliance on a disparate set of non-standardized,
+  insular, and specialized databases presents a series of challenges for data
+  access, both within the discipline and for integration and interoperability
+  between related fields. The fundamental elements of exchange are referenced
+  structure-organism pairs that establish relationships between distinct
+  molecular structures and the living organisms from which they were identified.
+  Consolidating and sharing such information via an open platform has strong
+  transformative potential for natural products research and beyond. This is the
+  ultimate goal of the newly established LOTUS initiative, which has now
+  completed the first steps toward the harmonization, curation, validation and
+  open dissemination of 750,000+ referenced structure-organism pairs. LOTUS data
+  is hosted on Wikidata and regularly mirrored on
+  <https://lotus.naturalproducts.net>. Data sharing within the Wikidata
+  framework broadens data access and interoperability, opening new possibilities
+  for community curation and evolving publication models. Furthermore, embedding
+  LOTUS data into the vast Wikidata knowledge graph will facilitate new
+  biological and chemical insights. The LOTUS initiative represents an important
+  advancement in the design and deployment of a comprehensive and collaborative
+  natural products knowledge base.
+nocite: |
+  @Rutz2022
+---
+
+```{=html}
+<iframe width="100%"
+        height="100%"
+        src="https://qlever.scholia.wiki/work/{{< meta qid >}}"
+        title="Scholia entry">
+</iframe>
+```

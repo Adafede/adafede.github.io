@@ -204,7 +204,7 @@ export function inlineCitation(entry, yearSuffix = "") {
   return `${first} et al. ${year}`;
 }
 /**
- * Author list, following springer-basic-brackets.csl:
+ * Author list, following Springer Basic Brackets CSL style:
  * first author family-first and the rest
  * given-first, Oxford comma (`delimiter-precedes-last="always"`).
  *
@@ -450,7 +450,7 @@ export function referenceDoi(entryHtml) {
 }
 
 /**
- * Render a reference following the repository's `springer-basic-brackets.csl`
+ * Render a reference following Springer Basic Brackets CSL style
  * author-year conventions calibrated against Quarto's pandoc-citeproc output.
  *
  * This is not a general CSL processor: it covers the fields these .bib files
@@ -504,7 +504,7 @@ export function renderReference(entry, yearSuffix = "") {
   if (title) add(titleHtml);
   // --- 3. container ----------------------------------------------------
   //
-  // springer-basic-brackets.csl, as rendered by Quarto:
+  // Springer Basic Brackets CSL style, as rendered by Quarto:
   //
   //   @article with journal   "Journal of Cheminformatics 13 (1)."
   //   @article with journal+vol and a month, as eLife does  "eLife 11 (May)."

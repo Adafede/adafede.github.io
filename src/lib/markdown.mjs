@@ -1,4 +1,4 @@
-import { htmlText as extractHtmlText } from "../../scripts/site/html.mjs";
+import { htmlText as extractHtmlText } from "./html.mjs";
 import { escapeHtml } from "./bib.mjs";
 import { truncateAtWord } from "./frontmatter.mjs";
 

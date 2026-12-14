@@ -1,0 +1,15 @@
+---
+title: "Untargeted Chemical and Sensory Characterization of *Swertia chirayita*:
+  a Bitter Case Study"
+venue: 69th International Congress and Annual Meeting of the Society for
+  Medicinal Plant and Natural Product Research
+date: 2021-09-08
+categories:
+  - Poster
+metadata-files:
+  - ../entities/authors/AdrianoRutz_unige_pharm_wolfender.yml
+  - ../entities/affiliations/unige_pharm_wolfender.yml
+description: >
+  Poster showcasing preliminary results linking *in depth* chemical
+  characterization to sensory properties of complex plant extracts.
+---

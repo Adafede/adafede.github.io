@@ -1,0 +1,493 @@
+/* --------------------------------------------------------------- article page */
+
+/* An ordered list, because a breadcrumb is a path: assistive technology reads
+   the items and their count, which a bare flex row of links does not give it. */
+.breadcrumb__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breadcrumb__list li {
+  display: flex;
+  gap: var(--space-3xs);
+  margin: 0;
+}
+
+.breadcrumb {
+  margin-block-end: var(--space-m);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.breadcrumb a {
+  color: var(--link);
+}
+
+/* The header (title, metadata, artwork, the author grid) earns the full
+   container: on a wide screen a 66ch article left half the page blank and made
+   a fifty-author list scroll for three screens. The reading prose stays at the
+   measure — see .article__abstract/.article__body below — so line length is
+   still capped where it matters and only the scaffolding gets wider. */
+.article {
+  max-width: var(--wide);
+}
+
+.article__header {
+  margin-block-end: var(--space-l);
+}
+
+.article__meta {
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.article__venue {
+  font-style: italic;
+}
+
+/* Small caps, wide tracking, muted: reads as a label rather than competing with
+   the title above it. */
+.article__subheading {
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-block: var(--space-m) var(--space-2xs);
+}
+
+/* Two columns on roomy screens: a fifty-author paper in one column is a
+   three-screen scroll, and the list is a set of short, independent entries, so
+   it reads fine in two. `columns` rather than a grid keeps the source order
+   (the numbering and the RDFa author sequence) intact and lets the browser
+   balance the two columns by height. Collapses to one column below 48rem,
+   where two columns would be too narrow to hold an ORCID pill. */
+.author-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+@media (min-width: 48.01rem) {
+  .author-list {
+    columns: 2;
+    column-gap: var(--space-l);
+  }
+}
+
+.author-list li + li {
+  margin-block-start: var(--space-2xs);
+}
+
+.author {
+  display: grid;
+  gap: 0;
+}
+
+.author__name {
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: var(--step--1);
+}
+
+.author__id {
+  display: inline-block;
+  min-block-size: 1.5rem;
+  font-size: 0.68rem;
+  font-weight: 400;
+  text-decoration: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  padding: 0.1rem 0.4em;
+  color: var(--text-muted);
+}
+
+.author__affiliation {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.author__affiliation a {
+  display: inline-block;
+  min-block-size: 1.5rem;
+  padding-block: 0.25rem;
+}
+
+.article__abstract {
+  font-size: var(--step-0);
+}
+
+/* Reading prose inside the now-wide article. The scaffolding above runs the
+   full --wide width, but body text and the abstract stay at the measure and sit
+   centred, so a long line never spans the page and the text column lines up
+   under the header instead of hugging the left edge. Two classes each so they
+   beat the bare `.prose { max-width: var(--measure) }` on specificity without
+   relying on source order. */
+.prose.article__abstract,
+.prose.article__body {
+  max-width: var(--measure);
+  margin-inline: auto;
+}
+
+/* The figure on the article page itself. `contain` rather than `cover`, so a
+   logo or a workflow is never cropped. The article is now --wide, so the image
+   is capped at the measure and centred: a full-bleed diagram at 68rem would
+   dominate the page, but the frame still gets the article's full width. */
+.article__figure {
+  margin-block: var(--space-m);
+  max-width: var(--measure);
+  margin-inline: auto;
+}
+
+.article__image {
+  object-fit: contain;
+  inline-size: 100%;
+  block-size: auto;
+  max-block-size: 70vh;
+  margin-inline: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2xs);
+}
+
+.article__section {
+  margin-block-end: var(--space-l);
+}
+
+.article__footer,
+.post-license {
+  margin-block-start: var(--space-xl);
+  padding-block-start: var(--space-m);
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.article__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+
+/* ------------------------------------------------------------------- the CV */
+
+.cv-header {
+  max-width: var(--measure);
+  padding-block-end: var(--space-m);
+  margin-block-end: var(--space-l);
+  border-block-end: 2px solid var(--border-strong);
+}
+
+.cv-header__facts {
+  display: grid;
+  gap: var(--space-2xs);
+  margin: var(--space-m) 0 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.cv-header__fact {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--space-s);
+}
+
+.cv-header__fact dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.cv-header__fact dd {
+  margin: 0;
+}
+
+/* Contact details, lifted out of the fact list into the element that means
+   "how to reach this person". The browser's default italic is not wanted: these
+   are facts about a person, not a quotation. */
+.cv-header__contact {
+  display: block;
+  margin-block-start: var(--space-s);
+  font-style: normal;
+}
+
+.cv-header__contact dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-m);
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.cv-header__contact-item {
+  display: flex;
+  gap: var(--space-3xs);
+  align-items: baseline;
+}
+
+/* The label is a real <dt>, so it is named in the markup rather than smuggled
+   into the value as a "phone:" prefix. */
+.cv-header__contact dt {
+  color: var(--text-muted);
+}
+
+.cv-header__contact dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.cv-section {
+  margin-block-end: var(--space-xl);
+}
+
+.cv-section + .cv-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 20rem;
+}
+
+.cv-entries {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cv-entry {
+  padding-block: var(--space-s);
+  border-block-end: 1px solid var(--border);
+  margin: 0;
+}
+
+.cv-entry:last-child {
+  border-block-end: 0;
+}
+
+.cv-entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3xs) var(--space-s);
+}
+
+.cv-entry__title {
+  font-size: var(--step-0);
+  margin: 0;
+}
+
+.cv-entry__range {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cv-entry__summary {
+  margin-block: var(--space-3xs) 0;
+}
+
+.cv-entry__bullet {
+  margin-block-start: var(--space-3xs);
+}
+
+@media (max-width: 32rem) {
+  .cv-header__fact {
+    grid-template-columns: 1fr;
+    gap: var(--space-3xs);
+  }
+}
+
+/* -------------------------------------------------------------- references */
+
+.references {
+  margin-block-start: var(--space-l);
+  padding-block-start: var(--space-s);
+  border-block-start: 1px solid var(--border);
+  font-size: var(--step--1);
+}
+
+.references .csl-entry {
+  margin-block-end: var(--space-2xs);
+  padding-inline-start: 1.75rem;
+  text-indent: -1.75rem;
+  line-height: 1.5;
+}
+
+/* Citations sit inside prose, so colour alone cannot distinguish them. */
+.citation,
+.citation a,
+a[role="doc-biblioref"] {
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.18em;
+}
+
+.citation a:hover,
+a[role="doc-biblioref"]:hover {
+  text-decoration-thickness: 0.13em;
+}
+
+.cito {
+  font-family: var(--mono);
+  font-size: 0.72em;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- utilities */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) var(--space-m);
+  background: var(--brand);
+  color: var(--brand-ink);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:visited {
+  color: var(--brand-ink);
+}
+
+.cv-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+@media (hover: hover) {
+  .button:hover {
+    filter: brightness(1.12);
+    color: var(--brand-ink);
+  }
+}
+
+.comments {
+  margin-block-start: var(--space-xl);
+  padding-block-start: var(--space-m);
+  border-block-start: 1px solid var(--border);
+}
+
+/* One quiet link rather than a paragraph explaining where the comments went.
+   The rule above is a hairline above it, so it reads as the end of the post
+   rather than as a section with a heading that has nothing under it. */
+.comments__link {
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.identifiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-m);
+  margin-block-start: var(--space-2xs);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+/* Contact and profile links render as an inline list without bullets. */
+.identifiers li {
+  margin: 0;
+  list-style: none;
+}
+
+/* ----------------------------------------------------------------- home page */
+
+/* The home page uses the same container as every other page, so it does not read
+   as a narrower, separate site. The reading measure is applied to the prose
+   inside it, which is where the line length actually matters. */
+.home {
+  max-width: var(--wide);
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: var(--space-m) var(--space-l);
+  align-items: center;
+  margin-block-end: var(--space-2xl);
+  padding-block-end: var(--space-l);
+  border-block-end: 1px solid var(--border);
+}
+
+.hero__avatar {
+  grid-area: 2 / 1 / 3 / 2;
+  align-self: center;
+  inline-size: 9rem;
+  block-size: 9rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--surface-sunken);
+  /* A hairline keeps the portrait from disappearing into a dark background. */
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+/* The avatar is a <picture> so the browser can pick AVIF before the WebP
+   fallback; the size, radius and shadow above belong to the wrapper, so the
+   inner <img> only has to fill it. */
+.hero__avatar > img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+/* Explicit placement. Auto-placement cannot work here: the name spans both
+   columns, so it would be pushed onto its own row and leave the text column
+   only as wide as the portrait. */
+.hero__name {
+  /* Kept at byline weight rather than display size: it is the page heading and
+     must be visible, but the wordmark already carries the name at a glance and
+     a display-size repeat of it read as an accident. */
+  grid-area: 1 / 1 / 2 / -1;
+  font-size: var(--step-1);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-muted);
+  margin-block-end: var(--space-m);
+}
+
+.hero__text {
+  grid-area: 2 / 2 / 3 / 3;
+}
+
+.hero__role {
+  font-family: var(--sans);
+  font-weight: 400;
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.hero__lede {
+  max-width: var(--measure);
+  margin-block-start: var(--space-2xs);
+  color: var(--text-muted);
+}
+
+@media (max-width: 36rem) {
+  /* A long topic name ("Liquid Chromatography-Tandem Mass Spectrometry")
+     must not push the page wider than a small phone. */
+  .tag {
+    white-space: normal;
+    text-align: center;
+  }
+}

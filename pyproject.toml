@@ -8,19 +8,13 @@ authors = [
   { name = "Adriano Rutz" },
 ]
 dependencies = [
-  "bs4>=0.0.2",
   "circlify>=0.16.0",
   "cmcrameri>=2.0.2",
-  "folium>=1.0.0",
-  "geopy>=2.5.0",
   "ipython>=9.19.1",
-  "lxml>=6.2.1",
-  "markdown>=3.11.4",
   "matplotlib>=3.11.2",
   "pillow>=13.0.0",
   "pyyaml>=6.0.4",
   "quarto>=0.1.0",
-  "ruamel-yaml>=0.19.1",
 ]
 
 [dependency-groups]
@@ -36,13 +30,7 @@ dev = [
 typeCheckingMode = "basic"
 
 [tool.deptry]
-known_first_party = [
-  "config",
-  "infrastructure",
-  "scripts",
-  "services",
-  "utilities",
-]
+known_first_party = ["scripts"]
 
 [tool.deptry.package_module_name_map]
 ipython = [
@@ -57,20 +45,17 @@ pyrdfa3 = [
 pyyaml = [
   "yaml",
 ]
-ruamel-yaml = [
-  "ruamel",
-  "ruamel.yaml",
-]
 
 [tool.deptry.per_rule_ignores]
-DEP002 = ["quarto"]
-# check_rdfa_graph.py is a validator (bun run check:rdfa-graph), never part of
-# the content build, so its parser belongs in the dev group.
+# `ipython` is imported inside content/cv/cv-academic.qmd's Quarto Python cells.
+DEP002 = ["ipython", "quarto"]
+# scripts/checks/rdfa_graph.py is a validator (bun run check:rdfa-graph), never
+# part of the content build, so its parser belongs in the dev group.
 DEP004 = ["pyRdfa", "rdflib"]
 
 [tool.pytest.ini_options]
 addopts = "-ra"
-testpaths = ["tests"]
+testpaths = ["tests/python"]
 
 [tool.ruff]
 # Pin the formatter/linter target to 3.13. With `requires-python = "==3.14.*"`

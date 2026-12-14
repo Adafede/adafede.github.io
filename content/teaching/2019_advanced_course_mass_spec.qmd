@@ -1,0 +1,20 @@
+---
+title: Advanced course on mass spectrometry
+venue: Università degli Studi di Napoli Federico II, Pharmaceutical Sciences
+date: 2019-10-14
+location: Napoli, Italy
+categories:
+  - Teaching
+metadata-files:
+  - ../entities/authors/AdrianoRutz_unige_pharm_wolfender.yml
+  - ../entities/authors/JeanLucWolfender_unige_pharm_wolfender_corr.yml
+  - ../entities/affiliations/unige_pharm_wolfender.yml
+---
+
+## Topics
+
+- Mass-spectrometry data preprocessing: principles of multivariate data analysis
+
+- Efficient visualisation of complex metabolite profiles with molecular networks
+
+- Automated metabolite annotation in combination with molecular networks

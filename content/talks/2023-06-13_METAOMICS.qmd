@@ -1,0 +1,15 @@
+---
+title: Metabolomics Workshop
+venue: Summer School on Applied Meta-Omics
+date: 2023-06-13
+location: Zurich, Switzerland
+categories:
+  - Talk
+metadata-files:
+  - ../entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
+  - ../entities/affiliations/ethz_imsb_zamboni.yml
+description: >
+  Workshop co-animated with [Guy
+  Schleyer](https://www.wikidata.org/wiki/Q91341310) during the [Summer School
+  on Applied Meta-Omics](https://micro.biol.ethz.ch/events/summerschool.html).
+---

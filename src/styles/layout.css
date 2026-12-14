@@ -1,0 +1,452 @@
+/* ------------------------------------------------------------------- tabset */
+
+/* Language tabs for the thesis abstract, built from radio inputs.
+   The radios hold the state and are hidden but not removed; :has() on the
+   container is what turns that state into a visible panel and a selected tab.
+   Without it there is no way in CSS to say "this input controls that panel". */
+.tabset {
+  margin-block: var(--space-m);
+}
+
+.tabset__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  /* A fieldset is sized by its widest child unless told otherwise, which here
+     would stretch the tab bar across the whole article. */
+  min-inline-size: 0;
+}
+
+/* Visible rather than hidden: it names the group of controls for anyone who
+   cannot see the shape of the tab bar, and it is what the fieldset is for. */
+.tabset__legend {
+  float: inline-start;
+  padding-inline-end: var(--space-2xs);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.tabset__radio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tabset__tab {
+  padding: var(--space-3xs) var(--space-s);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  line-height: 1.5;
+  color: var(--text-muted);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+
+.tabset__tab:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* Keyboard focus has to show on the label, because the radio the browser
+   focused is the hidden one behind it. */
+.tabset__radio:focus-visible + .tabset__tab {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.tabset__panel {
+  display: none;
+  padding-block-start: var(--space-s);
+}
+
+/* Only the panel belonging to the checked radio is shown, and only that radio's
+   label looks selected. */
+.tabset:has(.tabset__radio--1:checked) .tabset__panel--1,
+.tabset:has(.tabset__radio--2:checked) .tabset__panel--2,
+.tabset:has(.tabset__radio--3:checked) .tabset__panel--3,
+.tabset:has(.tabset__radio--4:checked) .tabset__panel--4,
+.tabset:has(.tabset__radio--5:checked) .tabset__panel--5,
+.tabset:has(.tabset__radio--6:checked) .tabset__panel--6 {
+  display: block;
+}
+
+.tabset:has(.tabset__radio--1:checked) .tabset__tab--1,
+.tabset:has(.tabset__radio--2:checked) .tabset__tab--2,
+.tabset:has(.tabset__radio--3:checked) .tabset__tab--3,
+.tabset:has(.tabset__radio--4:checked) .tabset__tab--4,
+.tabset:has(.tabset__radio--5:checked) .tabset__tab--5,
+.tabset:has(.tabset__radio--6:checked) .tabset__tab--6 {
+  color: var(--brand-ink);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+@media print {
+  /* A printed page cannot be switched, so every language is shown. */
+  .tabset__tabs {
+    display: none;
+  }
+
+  .tabset__panel {
+    display: block;
+  }
+}
+
+/* ------------------------------------------------------------------- shell */
+
+.skip-link {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 100;
+  padding: var(--space-2xs) var(--space-s);
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-family: var(--sans);
+  font-weight: 600;
+  text-decoration: none;
+  border-end-end-radius: var(--radius);
+  transform: translateY(-110%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 20;
+  /* Frosted, as on the reference sites: the page scrolls under a translucent
+     bar rather than a solid slab. */
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border-block-end: 1px solid var(--border);
+}
+
+/* One row, one baseline. Every child gets the same line-height and the icons
+   the same box, so the wordmark, the page links and the utility buttons line up
+   instead of each centring on its own content. */
+.site-header__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-s);
+  max-width: var(--wide);
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding: 0 var(--space-m);
+  block-size: 3.75rem;
+  line-height: 1.5;
+}
+
+.site-header__brand {
+  flex-shrink: 0;
+  font-family: var(--sans);
+  font-size: var(--step-0);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-decoration: none;
+  margin-inline-end: auto;
+}
+
+/* Right-hand cluster for the utility links so they stay aligned at narrow widths. */
+.site-header__controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  flex-shrink: 0;
+}
+
+.site-header__brand:hover {
+  color: var(--link);
+}
+
+/* The global `li + li { margin-block-start }` rule applies to these too, which
+   pushed every item but the first down by half a space and made the row look
+   misaligned. A flex row spaces itself with `gap`. */
+.site-nav li {
+  margin: 0;
+}
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3xs) var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Every link is the same fixed-height flex box rather than a padded inline
+   block. Sizing from content let the first item settle a couple of pixels
+   differently from the rest, which is exactly the kind of misalignment that
+   reads as sloppy without being obvious. */
+.site-nav a {
+  display: flex;
+  align-items: center;
+  block-size: 2rem;
+  padding: 0;
+  font-family: var(--sans);
+  font-size: var(--step--1);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-muted);
+  /* Underline as the affordance: colour alone is not enough of a signal for
+     the active page. */
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 5px;
+  transition:
+    color 0.15s,
+    text-decoration-color 0.15s;
+}
+
+.site-nav a:hover {
+  color: var(--text);
+  text-decoration-color: var(--text-faint);
+}
+
+.site-nav a[aria-current="page"] {
+  color: var(--text);
+  text-decoration-color: var(--brand);
+}
+
+.site-main {
+  max-width: var(--wide);
+  margin-inline: auto;
+  padding: var(--space-l) var(--space-m) var(--space-2xl);
+}
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-s) var(--space-m);
+  padding: var(--space-m) var(--space-m) var(--space-l);
+}
+
+/* At the small footer font size the line box was 19px, under the 24×24px
+   minimum target of WCAG 2.5.8; the min-size makes the whole row the target. */
+.analytics-badge,
+.site-footer__link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
+  min-inline-size: 24px;
+  gap: 0.35em;
+  font-family: var(--sans);
+  font-size: var(--step--2);
+  color: var(--text-muted);
+}
+
+.analytics-pixel {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Prose and article bodies keep to the narrower measure; listings that need the
+   extra room opt in with a modifier. */
+.prose,
+.article,
+.post-header {
+  max-width: var(--measure);
+}
+
+/* The CV uses `.cv` rather than `.article` because it is a full-width listing;
+   its prose blocks still hold the measure via `.prose`. */
+.cv {
+  max-width: var(--wide);
+}
+
+/* Opt-out from the reading measure for full-width prose blocks such as the CV bio. */
+.prose.prose--wide {
+  max-width: none;
+}
+
+/* RSS and Source utility controls sit after the primary navigation links. */
+.site-nav--utility {
+  gap: var(--space-3xs);
+  margin-inline-start: auto;
+  flex-shrink: 0;
+}
+
+/* A square hit area with a hairline, so it reads as a control next to the
+   text links rather than as another link. */
+.site-nav--utility a {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0;
+  color: var(--text-faint);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.site-nav--utility a:hover {
+  color: var(--text);
+  background: var(--surface-sunken);
+  border-color: var(--border);
+}
+
+.icon {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  display: block;
+}
+
+/* ------------------------------------------------------------- page header */
+
+.page-header {
+  margin-block-end: var(--space-l);
+}
+
+.page-header__lede {
+  max-width: var(--measure);
+  color: var(--text-muted);
+  font-size: var(--step-1);
+  line-height: 1.5;
+}
+
+.page-header h1 {
+  margin-block-end: var(--space-2xs);
+}
+
+/* ------------------------------------------------------------------- prose */
+
+.prose {
+  max-width: var(--measure);
+}
+
+.prose > :first-child {
+  margin-block-start: 0;
+}
+
+.prose > :last-child {
+  margin-block-end: 0;
+}
+
+/* The file type appended to a PDF link whose own text does not say it.
+   Deliberately visible rather than visually hidden: it is the thing WAVE asks
+   for, and a sighted reader is the one who most needs to know a link leaves the
+   page for a document before they follow it. Set quieter than the link text so
+   it reads as an annotation on the link, not as part of its title. */
+.link-format {
+  font-size: 0.85em;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Decoy token inside obfuscated email addresses: hidden from sight,
+   screen readers, and clipboard selection while breaking naive scrapers. */
+.contact-decoy {
+  display: none;
+}
+
+/* --------------------------------------------------------------- post head */
+
+.post-header {
+  max-width: var(--measure);
+  margin-block-end: var(--space-l);
+  padding-block-end: var(--space-m);
+  border-block-end: 1px solid var(--border);
+}
+
+/* A post is a standalone page, so its header and prose take the full container width. */
+.post.post--wide .post-header,
+.post.post--wide .prose {
+  max-width: none;
+}
+
+.post-header__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3xs) var(--space-s);
+  margin-block-start: var(--space-s);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+
+.post-header__meta > * + *::before {
+  content: "·";
+  margin-inline-end: var(--space-s);
+  color: var(--border-strong);
+}
+
+.post-header__authors {
+  font-style: italic;
+}
+
+/* A registry value — a DOI, a Wikidata QID. A utility, because the same value
+   appears beside an ORCID chip, in an article's identifier row and in a listing
+   card, and all three should read identically. */
+.identifier {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* -------------------------------------------------------------------- tags */
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3xs);
+  list-style: none;
+  padding: 0;
+  margin-block-start: var(--space-xs);
+}
+
+.tag-list li + li {
+  margin: 0;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  font-family: var(--sans);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}

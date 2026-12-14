@@ -1,7 +1,7 @@
 /**
  * RDFa prefix table.
  *
- * Maintained alongside filters/expand-prefixes.lua so posts can write
+ * Maintained alongside content/_filters/expand-prefixes.lua so posts can write
  * `about="wd:Q12345"` instead of repeating the Wikidata namespace.
  *
  * `xsd` and `article` are the additions. schema.org dates are written

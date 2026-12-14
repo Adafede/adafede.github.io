@@ -1,0 +1,344 @@
+/* ------------------------------------------------------------------- reset */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Any rule that sets `display` outranks the UA stylesheet's `[hidden]`, so a
+   hidden card would stay on screen. This restores the attribute's meaning. */
+[hidden] {
+  display: none !important;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Anchor targets must clear the sticky header. */
+  scroll-padding-top: 5rem;
+  text-size-adjust: 100%;
+  /* Stops iOS Safari inflating text in landscape. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: var(--step-0);
+  line-height: 1.65;
+  font-feature-settings:
+    "kern" 1,
+    "liga" 1;
+  -webkit-font-smoothing: antialiased;
+  /* Long URLs and DOIs wrap instead of forcing a horizontal scrollbar. */
+  overflow-wrap: break-word;
+}
+
+img,
+picture,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:target {
+  scroll-margin-top: 5rem;
+}
+
+/* ------------------------------------------------------------------- base */
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--sans);
+  line-height: 1.15;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--step-4);
+}
+h2 {
+  font-size: var(--step-3);
+  margin-block: var(--space-l) var(--space-xs);
+}
+h3 {
+  font-size: var(--step-1);
+  margin-block: var(--space-m) var(--space-2xs);
+}
+h4 {
+  font-size: var(--step-0);
+  margin-block: var(--space-m) var(--space-3xs);
+}
+
+/* A short lede under the top-level heading gives the page an anchor point. */
+h1 + .page-header__lede {
+  margin-block-start: var(--space-xs);
+}
+
+p,
+ul,
+ol,
+dl,
+blockquote,
+figure,
+table,
+pre {
+  margin-block: var(--space-s);
+}
+
+ul,
+ol {
+  padding-inline-start: 1.4em;
+}
+
+li + li {
+  margin-block-start: var(--space-3xs);
+}
+
+li > ul,
+li > ol {
+  margin-block: var(--space-3xs);
+}
+
+hr {
+  margin-block: var(--space-l);
+  border: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+mark {
+  background: var(--mark);
+  color: inherit;
+  padding: 0 0.15em;
+  border-radius: 3px;
+}
+
+/* ------------------------------------------------------------------ links */
+
+a {
+  color: var(--link);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.18em;
+  overflow-wrap: anywhere;
+}
+
+a:visited {
+  color: var(--link-visited);
+}
+
+a:hover {
+  text-decoration-thickness: 0.14em;
+}
+
+/* External links get a visual indicator — an arrow-out icon — so readers know
+   they are leaving the site. The indicator is added by CSS, not by markup, so
+   it degrades gracefully and needs no script. The build-time transform in
+   eleventy.config.mjs marks them rel="external"; they open in the same tab,
+   like every link, so this is a cue about the destination, not a warning.
+   Skipped in the header and nav (icon links, source link) and on links that
+   already contain a registry icon — the icon is indicator enough. */
+a[rel~="external"]::after {
+  content: "\2197";
+  content: "\2197" / "";
+  font-family: inherit;
+  font-weight: 400;
+  font-size: 0.85em;
+  vertical-align: text-top;
+  margin-inline-start: 0.15em;
+  color: var(--text-muted);
+}
+/* Suppress the indicator on links in the header/nav and on links that
+   already carry a registry icon — the icon is indicator enough.
+   The analytics badge is already a labelled image, so the arrow reads as a
+   stray glyph next to it.
+   Reset all properties set by the ::after rule above, not just content:
+   content: none (not "") prevents the pseudo-element from generating a box at
+   all — content: "" still creates an anonymous grid item on display:grid
+   containers, which shifts inline icons. And vertical-align/font-size from the
+   base rule can still shift inline content even with empty content, so they are
+   reset to baseline/inherit here. */
+.site-header a[rel~="external"]::after,
+.site-nav a[rel~="external"]::after,
+a.analytics-badge[rel~="external"]::after,
+a[rel~="external"]:has(.registry-icon, .icon)::after {
+  content: none;
+  margin-inline-start: 0;
+  vertical-align: baseline;
+  font-size: inherit;
+}
+a[rel~="external"] .registry-icon,
+a[rel~="external"] .icon {
+  display: inline-block;
+}
+
+/* Every interactive element gets the same visible ring (2.4.7). */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+@supports selector(:focus-visible) {
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+/* ------------------------------------------------------------------- code */
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--mono);
+  font-size: 0.875em;
+}
+
+:not(pre) > code {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
+
+/* Long lines wrap rather than scroll: a scrolling block is a region a keyboard
+   cannot reach (axe scrollable-region-focusable), and WCAG 1.4.8 (AAA) asks
+   that text never needs horizontal scrolling. `anywhere` breaks a long URL or
+   hash that has no spaces to wrap at. */
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: var(--space-s);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.84rem;
+}
+
+/* ------------------------------------------------------------- quotes etc */
+
+blockquote {
+  margin-inline: 0;
+  padding: var(--space-2xs) 0 var(--space-2xs) var(--space-s);
+  border-inline-start: 3px solid var(--brand);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+blockquote > :first-child {
+  margin-block-start: 0;
+}
+blockquote > :last-child {
+  margin-block-end: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+th,
+td {
+  padding: var(--space-2xs) var(--space-xs);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+thead th {
+  border-block-end: 2px solid var(--border-strong);
+  font-family: var(--sans);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+figcaption {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  margin-block-start: var(--space-2xs);
+}
+
+/* ------------------------------------------------------------------- motion */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
+  a:visited {
+    color: LinkText;
+  }
+  /* The checked topic pill and the selected tab differ from the rest only by
+     background and border colour, both of which forced colours replace; the
+     inputs themselves are visually hidden. Paint them with the system
+     selection colours so the state survives High Contrast mode. */
+  .tag-filter label.tag:has(input:checked),
+  .tabset:has(.tabset__radio--1:checked) .tabset__tab--1,
+  .tabset:has(.tabset__radio--2:checked) .tabset__tab--2,
+  .tabset:has(.tabset__radio--3:checked) .tabset__tab--3,
+  .tabset:has(.tabset__radio--4:checked) .tabset__tab--4,
+  .tabset:has(.tabset__radio--5:checked) .tabset__tab--5,
+  .tabset:has(.tabset__radio--6:checked) .tabset__tab--6 {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+}
+
+@media print {
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 11pt;
+  }
+  .site-header,
+  .skip-link,
+  .comments {
+    display: none !important;
+  }
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    word-break: break-all;
+  }
+}
