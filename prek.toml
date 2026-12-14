@@ -68,6 +68,7 @@ hooks = [
   # site content, for whatever reads them. Nothing else checks that the URLs
   # they advertise still exist.
   { id = "check-agent-endpoints", name = "check-agent-endpoints", language = "system", entry = "node scripts/checks/agent-endpoints.mjs --if-built", pass_filenames = false, files = '^static/(\.well-known/.*|llm.*\.txt)$' },
+  { id = "check-geocache", name = "check-geocache", language = "system", entry = "uv run python -m scripts.build.build_talkmap --check", pass_filenames = false, files = '^(content/talks/.*\.qmd|data/geocache\.json)$' },
 ]
 
 [[repos]]
