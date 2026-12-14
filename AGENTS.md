@@ -118,7 +118,7 @@ but locally it can mislead `bun run check`.
 
 ## Do not touch
 - `build/`, `dist/` — generated and ignored by git.
-- `data/expertise.json`, `data/geocache.json` — committed caches; update via scripts, never hand-edit.
+- `data/expertise.json`, `data/geocache.json` — committed caches; update via `bun run refresh:data` (or `.github/workflows/refresh-data.yml`), never hand-edit.
 - `.venv/`, `node_modules/`, `.quarto/`, `_freeze/`.
 
 ## Navigation
@@ -140,6 +140,7 @@ Every check below runs without arguments, and is wired into pre-commit or CI:
 | `bun run check:agent-docs` | every command and path named in this file resolves |
 | `bun run check:local-paths` | no tracked file contains an absolute home-directory path (`/Users/…`, `C:\Users\…`, `/home/…`) |
 | `bun run check:agent-endpoints` | the URLs published under `static/.well-known/` and `static/llm*.txt` still exist; `llm.txt` still matches `llms.txt` |
-| `bun run lint` | ruff, ruff-format, deptry, ty, typos, vale, zizmor, panache |
+| `bun run check:geocache` | every talk location in `content/talks/` is present in `data/geocache.json` |
+| `bun run lint` | ruff, ruff-format, deptry, ty, typos, vale, zizmor, panache, check-geocache |
 
 If one of these fails, fix the file it names — do not weaken the check.

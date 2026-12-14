@@ -110,3 +110,71 @@ def test_link_context_names_kind_and_date_so_same_day_entries_differ() -> None:
     assert build_talkmap.link_context(talk) == ", talk, 2022-04-22"
     assert build_talkmap.link_context(poster) == ", poster, 2022-04-22"
     assert build_talkmap.link_context({}) == ""
+
+
+def test_check_mode_reports_missing_and_present_locations(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """`--check` fails when a talk location is absent from geocache.json."""
+    talks_dir = tmp_path / "content" / "talks"
+    talks_dir.mkdir(parents=True)
+    (talks_dir / "2025-01-01_A.qmd").write_text(
+        "---\ntitle: Talk A\nlocation: Zurich, Switzerland\n---\n",
+        encoding="utf-8",
+    )
+    geocache = tmp_path / "geocache.json"
+    geocache.write_text(
+        json.dumps({"Zurich, Switzerland": {"latitude": 47.37, "longitude": 8.54}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(build_talkmap, "TALKS_SOURCE", talks_dir)
+    monkeypatch.setattr(build_talkmap, "GEOCACHE", geocache)
+
+    assert build_talkmap.main(["--check"]) == 0
+
+    (talks_dir / "2025-02-01_B.qmd").write_text(
+        "---\ntitle: Talk B\nlocation: Basel, Switzerland\n---\n",
+        encoding="utf-8",
+    )
+    assert build_talkmap.missing_locations() == ["Basel, Switzerland"]
+    assert build_talkmap.main(["--check"]) == 1
+
+
+def test_refresh_mode_geocodes_only_missing_locations(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    """`--refresh` queries only uncached cities and skips rendering if unbuilt."""
+    talks_dir = tmp_path / "content" / "talks"
+    talks_dir.mkdir(parents=True)
+    (talks_dir / "2025-01-01_A.qmd").write_text(
+        "---\ntitle: Talk A\nlocation: Zurich, Switzerland\n---\n",
+        encoding="utf-8",
+    )
+    (talks_dir / "2025-02-01_B.qmd").write_text(
+        "---\ntitle: Talk B\nlocation: Basel, Switzerland\n---\n",
+        encoding="utf-8",
+    )
+    geocache = tmp_path / "geocache.json"
+    geocache.write_text(
+        json.dumps({"Zurich, Switzerland": {"latitude": 47.37, "longitude": 8.54}}),
+        encoding="utf-8",
+    )
+
+    queried: list[str] = []
+
+    def fake_geocode(location: str) -> dict[str, object]:
+        queried.append(location)
+        return {"latitude": 47.56, "longitude": 7.59, "address": location}
+
+    monkeypatch.setattr(build_talkmap, "TALKS_SOURCE", talks_dir)
+    monkeypatch.setattr(build_talkmap, "GEOCACHE", geocache)
+    monkeypatch.setattr(build_talkmap, "CONTENT", tmp_path / "missing-build-talks")
+    monkeypatch.setattr(build_talkmap, "geocode_location", fake_geocode)
+
+    assert build_talkmap.main(["--refresh"]) == 0
+    assert queried == ["Basel, Switzerland"]
+    saved = json.loads(geocache.read_text(encoding="utf-8"))
+    assert saved["Zurich, Switzerland"] == {"latitude": 47.37, "longitude": 8.54}
+    assert saved["Basel, Switzerland"]["latitude"] == 47.56

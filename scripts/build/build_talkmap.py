@@ -4,14 +4,20 @@ Geocoding results are cached in `data/geocache.json` so the build needs no
 network access and stays deterministic. Talk locations become markers on an
 equirectangular projection over a Natural Earth land outline (`data/world-land.json`).
 
-Run: uv run python -m scripts.build.build_talkmap
+Run: uv run python -m scripts.build.build_talkmap [--refresh | --check]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import math
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from html import escape
@@ -23,11 +29,15 @@ from scripts.build.content.frontmatter import split_frontmatter
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
+TALKS_SOURCE = ROOT / "content" / "talks"
 CONTENT = ROOT / "build" / "content" / "talks"
 GEOCACHE = ROOT / "data" / "geocache.json"
 LAND = ROOT / "data" / "world-land.json"
 OUT = ROOT / "build" / "includes" / "talk-map.njk"
 LAND_OUT = ROOT / "build" / "assets" / "talk-map-land.svg"
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_USER_AGENT = "adafede.github.io-talkmap/1.0 (+https://adafede.github.io)"
 
 # The land outline is a "paper map" beige under the theme-styled markers, so its
 # colours are fixed and it can live outside the page. Baking them here keeps the
@@ -188,9 +198,141 @@ def _display_path(path: Path) -> Path:
     return path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
 
 
-def main() -> int:
-    """Render the build-time SVG talk map and accessible country listing."""
+def collect_talk_locations(source_dir: Path | None = None) -> list[str]:
+    """Return sorted unique non-empty talk locations from authored `.qmd` files."""
+    directory = TALKS_SOURCE if source_dir is None else source_dir
+    if not directory.exists():
+        return []
+    locations: set[str] = set()
+    for source in sorted(directory.glob("*.qmd")):
+        meta = parse_frontmatter(source.read_text(encoding="utf-8"))
+        location = str(meta.get("location") or "").strip()
+        if location:
+            locations.add(location)
+    return sorted(locations)
+
+
+def geocode_location(location: str) -> dict[str, Any]:
+    """Query Nominatim for one location string and return `{latitude, longitude, address}`."""
+    query = urllib.parse.urlencode({"q": location, "format": "json", "limit": 1})
+    req = urllib.request.Request(
+        f"{NOMINATIM_URL}?{query}",
+        headers={
+            "Accept": "application/json",
+            "User-Agent": NOMINATIM_USER_AGENT,
+        },
+    )
+    with urllib.request.urlopen(req, timeout=30) as response:
+        results = json.load(response)
+    if not results:
+        raise ValueError(f"No geocoding result for {location!r}")
+    hit = results[0]
+    return {
+        "latitude": float(hit["lat"]),
+        "longitude": float(hit["lon"]),
+        "address": str(hit.get("display_name") or location),
+    }
+
+
+def missing_locations(
+    source_dir: Path | None = None,
+    geocache_path: Path | None = None,
+) -> list[str]:
+    """Return talk locations absent from `data/geocache.json`."""
+    cache_file = GEOCACHE if geocache_path is None else geocache_path
+    cache = (
+        json.loads(cache_file.read_text(encoding="utf-8"))
+        if cache_file.exists()
+        else {}
+    )
+    return [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
+
+
+def refresh_geocache(
+    source_dir: Path | None = None,
+    geocache_path: Path | None = None,
+    delay_seconds: float = 1.1,
+) -> int:
+    """Geocode only locations missing from `data/geocache.json` and save updates."""
+    cache_file = GEOCACHE if geocache_path is None else geocache_path
+    cache = (
+        json.loads(cache_file.read_text(encoding="utf-8"))
+        if cache_file.exists()
+        else {}
+    )
+    missing = [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
+    if not missing:
+        return 0
+
+    for idx, location in enumerate(missing):
+        if idx > 0 and delay_seconds > 0:
+            time.sleep(delay_seconds)
+        cache[location] = geocode_location(location)
+        logger.info("  + geocoded %s", location)
+
+    cache_file.parent.mkdir(parents=True, exist_ok=True)
+    cache_file.write_text(
+        json.dumps(cache, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    logger.info("  + %s (%d added)", _display_path(cache_file), len(missing))
+    return len(missing)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Render the build-time SVG talk map, or check/refresh `data/geocache.json`."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--refresh",
+        action="store_true",
+        help="geocode talk locations missing from data/geocache.json",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="fail if any talk location is missing from data/geocache.json",
+    )
+    args = parser.parse_args([] if argv is None else argv)
+
+    if args.check:
+        missing_locs = missing_locations()
+        if missing_locs:
+            logger.error(
+                "  ! %d talk location(s) missing from %s:",
+                len(missing_locs),
+                _display_path(GEOCACHE),
+            )
+            for location in missing_locs:
+                logger.error("      %s", location)
+            logger.error(
+                "  Run `bun run refresh:geocache` and stage data/geocache.json.",
+            )
+            return 1
+        logger.info(
+            "  geocache: all talk locations present in %s",
+            _display_path(GEOCACHE),
+        )
+        return 0
+
+    if args.refresh:
+        try:
+            added = refresh_geocache()
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            json.JSONDecodeError,
+            KeyError,
+            ValueError,
+        ) as exc:
+            logger.error("  ! geocache refresh failed (%s); cache untouched", exc)
+            return 1
+        if added == 0:
+            logger.info("  geocache: up to date (%s)", _display_path(GEOCACHE))
+        if not CONTENT.exists():
+            return 0
+
     if not CONTENT.exists():
         logger.error("  ! no talk content at %s", CONTENT)
         return 1
@@ -397,4 +539,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
