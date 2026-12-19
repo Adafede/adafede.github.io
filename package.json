@@ -37,11 +37,11 @@
     "node": ">=26"
   },
   "devDependencies": {
-    "@11ty/eleventy": "^3.1.7",
-    "@types/node": "^26.6.5",
-    "js-yaml": "^5.5.0",
+    "@11ty/eleventy": "^3.1.8",
+    "@types/node": "^26.6.12",
+    "js-yaml": "^5.6.1",
     "lightningcss": "^1.33.0",
-    "markdown-it": "^15.0.3"
+    "markdown-it": "^15.1.1"
   },
   "overrides": {
     "minimatch": "^11.0.4"
