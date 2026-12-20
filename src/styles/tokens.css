@@ -16,7 +16,7 @@
  * Every text/background pair is verified by scripts/checks/contrast.mjs,
  * which parses both light and dark token blocks rather than trusting the values.
  *
- * Contrast targets: 4.5:1 for text, 3:1 for borders and other non-text.
+ * Contrast target: 7:1 (WCAG 2 AAA).
  */
 
 /* ------------------------------------------------------------------ tokens */

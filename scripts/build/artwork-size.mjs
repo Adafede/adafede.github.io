@@ -200,7 +200,7 @@ let unmeasured = 0;
 
 if (!existsSync(OUT)) {
   console.error(
-    `  ! ${OUT} does not exist; run scripts/site/fetch-artwork.mjs first`,
+    `  ! ${OUT} does not exist; run scripts/build/fetch-artwork.mjs first`,
   );
   process.exit(1);
 }

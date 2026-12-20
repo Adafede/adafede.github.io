@@ -1,14 +1,12 @@
 /**
- * RDFa prefix table.
+ * Canonical RDFa prefix table for the Eleventy HTML site.
  *
- * Maintained alongside content/_filters/expand-prefixes.lua so posts can write
- * `about="wd:Q12345"` instead of repeating the Wikidata namespace.
- *
- * `xsd` and `article` are the additions. schema.org dates are written
- * `datatype="xsd:date"`, and neither the Quarto prefix table nor this one
- * declared it, so those literals did not resolve. Kept here rather than in the
- * Quarto source so the two builds stay comparable while the comparison runs.
+ * Used to declare `<html prefix="...">`, prune unused prefixes per page, and
+ * validate emitted CURIEs. `xsd` and `article` are included so `datatype="xsd:date"`
+ * and Open Graph `article:published_time` resolve to full IRIs.
  */
+import { removeComments, removeScriptAndStyle } from "./html.mjs";
+
 export const PREFIXES = {
   wd: "http://www.wikidata.org/entity/",
   wdt: "http://www.wikidata.org/prop/direct/",
@@ -50,7 +48,7 @@ const RDFA_ATTRS = [
   "datatype",
 ];
 
-export const RDFA_BARE_TERMS = new Set([
+const RDFA_BARE_TERMS = new Set([
   "a",
   "describedby",
   "label",
@@ -61,9 +59,7 @@ export const RDFA_BARE_TERMS = new Set([
   "role",
 ]);
 
-export const RDFA_IRI_RE = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|urn|data|javascript|about):)/i;
-const SCRIPT_OR_STYLE_RE = /<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
-const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
+const RDFA_IRI_RE = /^(?:[a-z][a-z0-9+.-]*:\/\/|(?:mailto|tel|urn|data|javascript|about):)/i;
 const HTML_OPEN_TAG_RE = /<html\b((?:[^>"']|"[^"]*"|'[^']*')*)>/i;
 const TAG_RE = /<[a-zA-Z][\w:-]*(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?>/g;
 
@@ -86,20 +82,6 @@ export function* extractCuries(value) {
   }
 }
 
-function stripNonContent(html) {
-  let cleaned = String(html ?? "");
-  let previous;
-  do {
-    previous = cleaned;
-    cleaned = cleaned.replace(SCRIPT_OR_STYLE_RE, "");
-  } while (cleaned !== previous);
-  do {
-    previous = cleaned;
-    cleaned = cleaned.replace(HTML_COMMENT_RE, "");
-  } while (cleaned !== previous);
-  return cleaned;
-}
-
 /**
  * Rewrite `<html ... prefix="...">` on a built HTML document so it declares only
  * the RDFa prefixes actually referenced by CURIEs on that page.
@@ -110,7 +92,7 @@ export function pruneRdfaPrefixes(html, prefixes = PREFIXES) {
     return html;
   }
 
-  const cleaned = stripNonContent(html);
+  const cleaned = removeComments(removeScriptAndStyle(html));
   const used = new Set();
   const addTerms = (value) => {
     for (const { prefix } of extractCuries(value)) {

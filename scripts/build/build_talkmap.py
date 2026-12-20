@@ -24,17 +24,18 @@ from html import escape
 from pathlib import Path
 from typing import Any
 
+from scripts.build import paths
 from scripts.build.content.frontmatter import split_frontmatter
 
 logger = logging.getLogger(__name__)
 
-ROOT = Path(__file__).resolve().parents[2]
-TALKS_SOURCE = ROOT / "content" / "talks"
-CONTENT = ROOT / "build" / "content" / "talks"
-GEOCACHE = ROOT / "data" / "geocache.json"
-LAND = ROOT / "data" / "world-land.json"
-OUT = ROOT / "build" / "includes" / "talk-map.njk"
-LAND_OUT = ROOT / "build" / "assets" / "talk-map-land.svg"
+ROOT = paths.PROJECT_ROOT
+TALKS_SOURCE = paths.TALKS_DIR
+CONTENT = paths.BUILD_CONTENT_DIR / "talks"
+GEOCACHE = paths.DATA_DIR / "geocache.json"
+LAND = paths.DATA_DIR / "world-land.json"
+OUT = paths.BUILD_INCLUDES_DIR / "talk-map.njk"
+LAND_OUT = paths.BUILD_ASSETS_DIR / "talk-map-land.svg"
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "adafede.github.io-talkmap/1.0 (+https://adafede.github.io)"
@@ -73,12 +74,6 @@ def link_context(talk: dict[str, Any]) -> str:
     if date:
         parts.append(date)
     return "".join(f", {part}" for part in parts)
-
-
-def parse_frontmatter(raw: str) -> dict[str, Any]:
-    """Parse YAML frontmatter from a Markdown file."""
-    data, _ = split_frontmatter(raw)
-    return data
 
 
 def city_name(location: str) -> str:
@@ -205,7 +200,7 @@ def collect_talk_locations(source_dir: Path | None = None) -> list[str]:
         return []
     locations: set[str] = set()
     for source in sorted(directory.glob("*.qmd")):
-        meta = parse_frontmatter(source.read_text(encoding="utf-8"))
+        meta, _ = split_frontmatter(source.read_text(encoding="utf-8"))
         location = str(meta.get("location") or "").strip()
         if location:
             locations.add(location)
@@ -234,17 +229,18 @@ def geocode_location(location: str) -> dict[str, Any]:
     }
 
 
+def _load_geocache(path: Path) -> dict[str, Any]:
+    """Read a JSON geocache mapping from disk, or return an empty mapping if absent."""
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 def missing_locations(
     source_dir: Path | None = None,
     geocache_path: Path | None = None,
 ) -> list[str]:
     """Return talk locations absent from `data/geocache.json`."""
     cache_file = GEOCACHE if geocache_path is None else geocache_path
-    cache = (
-        json.loads(cache_file.read_text(encoding="utf-8"))
-        if cache_file.exists()
-        else {}
-    )
+    cache = _load_geocache(cache_file)
     return [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
 
 
@@ -255,11 +251,7 @@ def refresh_geocache(
 ) -> int:
     """Geocode only locations missing from `data/geocache.json` and save updates."""
     cache_file = GEOCACHE if geocache_path is None else geocache_path
-    cache = (
-        json.loads(cache_file.read_text(encoding="utf-8"))
-        if cache_file.exists()
-        else {}
-    )
+    cache = _load_geocache(cache_file)
     missing = [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
     if not missing:
         return 0
@@ -337,15 +329,13 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("  ! no talk content at %s", CONTENT)
         return 1
 
-    cache = (
-        json.loads(GEOCACHE.read_text(encoding="utf-8")) if GEOCACHE.exists() else {}
-    )
+    cache = _load_geocache(GEOCACHE)
 
     # location -> list of talks, so a city visited twice gets one marker.
     places: dict[str, list[dict[str, Any]]] = {}
     missing: Counter[str] = Counter()
     for source in sorted(CONTENT.glob("*.md")):
-        meta = parse_frontmatter(source.read_text(encoding="utf-8"))
+        meta, _ = split_frontmatter(source.read_text(encoding="utf-8"))
         location = meta.get("location", "")
         if not location:
             continue

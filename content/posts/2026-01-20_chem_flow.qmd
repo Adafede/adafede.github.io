@@ -7,28 +7,16 @@ categories:
   - LOTUS
   - Open Science
   - Wikidata
-citation: true
-comments:
-  giscus:
-    repo: adafede/adafede.github.io
-  hypothesis:
-    showHighlights: always
-creative_commons: CC BY
 date: 2026-01-20
 doi: 10.59350/sk00y-3gh44
 format:
-  html:
-    filters:
-      - cito
   pdf:
     filters:
       - cito
     include-in-header:
       - ./latex-header.tex
-  markdown: default
 format-links:
   - pdf
-google-scholar: true
 license: CC BY
 link-citations: true
 title: Cultivating Knowledge Flow in Open Chemistry

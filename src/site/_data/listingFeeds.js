@@ -9,6 +9,7 @@
  * Each entry names its own listing page and the items on it. The items are
  * resolved lazily, so a feed is only ever built for a collection that exists.
  */
+import { toDate } from "../../lib/markdown.mjs";
 import buildContent from "./sitecontent.js";
 
 export default function listingFeeds() {
@@ -76,7 +77,7 @@ export default function listingFeeds() {
         const stamp = (item) => {
           const when = item.data.date || item.data.pubDate;
           if (!when) return 0;
-          const time = new Date(when).getTime();
+          const time = toDate(when).valueOf();
           return Number.isNaN(time) ? 0 : time;
         };
         return all.sort((a, b) => stamp(b) - stamp(a));

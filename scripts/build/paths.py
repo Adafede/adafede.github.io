@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 CONTENT_DIR = PROJECT_ROOT / "content"
 POSTS_DIR = CONTENT_DIR / "posts"
@@ -22,6 +22,5 @@ BUILD_DIR = PROJECT_ROOT / "build"
 BUILD_CONTENT_DIR = BUILD_DIR / "content"
 BUILD_ASSETS_DIR = BUILD_DIR / "assets"
 BUILD_INCLUDES_DIR = BUILD_DIR / "includes"
-BUILD_PDFS_DIR = BUILD_DIR / "pdfs"
 
 DIST_DIR = PROJECT_ROOT / "dist"

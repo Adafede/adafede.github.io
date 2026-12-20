@@ -23,7 +23,7 @@ export function registerTransforms(eleventyConfig) {
       if (url.hostname === SITE_HOST) return tag;
 
       // `external`, the HTML link type for "not part of this site": it is
-      // what the ↗ cue in global CSS hangs on. No `target`: a link opens where
+      // what the ↗ cue in src/styles/base.css hangs on. No `target`: a link opens where
       // the reader chooses (WCAG 3.2.5 AAA, technique G200), so there is no new
       // browsing context to guard with noopener either.
       return `<a${mergeRel(attrs, ["external"])}>`;

@@ -6,7 +6,7 @@ import json
 import logging
 from pathlib import Path
 
-from scripts.build.content import paths
+from scripts.build import paths
 from scripts.build.content.entities import normalize_authors, resolve_metadata_files
 from scripts.build.content.frontmatter import (
     FILENAME_RE,
@@ -60,7 +60,7 @@ def build_article_frontmatter(
     return prune(out)
 
 
-def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
+def migrate_articles(affils_all: dict[str, Metadata]) -> int:
     """Migrate article and thesis entries plus the affiliation JSON registry."""
     written = 0
     expected_articles: set[Path] = set()
@@ -79,14 +79,10 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
             date_hint = match.group(1) if match else None
 
             target = out_dir / f"{source.stem}.md"
-            if clean:
-                target.unlink(missing_ok=True)
-                continue
             write(
                 target,
                 build_article_frontmatter(meta, group, date_hint),
                 body,
-                extra_depth=4,
             )
             expected_articles.add(target)
             logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
@@ -99,21 +95,16 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
         out_dir = out_root / "thesis"
         out_dir.mkdir(parents=True, exist_ok=True)
         target = out_dir / "thesis.md"
-        if not clean:
-            write(
-                target,
-                build_article_frontmatter(meta, "thesis", meta.get("date")),
-                body,
-                extra_depth=4,
-            )
-            expected_articles.add(target)
-            logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
-            written += 1
-        elif target.exists():
-            target.unlink()
+        write(
+            target,
+            build_article_frontmatter(meta, "thesis", meta.get("date")),
+            body,
+        )
+        expected_articles.add(target)
+        logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
+        written += 1
 
-    if not clean:
-        prune_stale_markdown(out_root, expected_articles)
+    prune_stale_markdown(out_root, expected_articles)
 
     registry = [
         {
@@ -126,15 +117,12 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
         if entry.get("name")
     ]
     registry_target = paths.BUILD_CONTENT_DIR / "affiliations.json"
-    if not clean:
-        registry_target.write_text(
-            json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-        logger.info("  + %s", registry_target.relative_to(paths.PROJECT_ROOT))
-        written += 1
-    elif registry_target.exists():
-        registry_target.unlink()
+    registry_target.write_text(
+        json.dumps(registry, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    logger.info("  + %s", registry_target.relative_to(paths.PROJECT_ROOT))
+    written += 1
 
     profiles = paths.ARTICLES_DIR / "profiles.qmd"
     if profiles.exists():
@@ -145,11 +133,8 @@ def migrate_articles(clean: bool, affils_all: dict[str, Metadata]) -> int:
             "orcid": meta.get("orcid"),
             "scholar": meta.get("scholar"),
         }
-        if not clean:
-            target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-            logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
-            written += 1
-        elif target.exists():
-            target.unlink()
+        target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
+        written += 1
 
     return written

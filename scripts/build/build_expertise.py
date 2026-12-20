@@ -1,27 +1,18 @@
 """Build the "areas of expertise" circle packing for the Eleventy build.
 
-Quarto renders this from scripts/utilities/render_circle_packing.py: a SPARQL
-query scores topics by where they appear in the Wikidata record — asserted on
-the person, used as a main subject of their works, or derived from one — and
-circlify packs a circle per topic, sized by that score. The circles link to
-their Wikidata items.
+A SPARQL query against QLever scores topics by where they appear in the
+Wikidata record — asserted on the person, used as a main subject of their
+works, or derived from one — and circlify packs a circle per topic, sized by
+that score. The circles link to their Wikidata items.
 
-The scoring and the layout are ported unchanged, because the scoring *is* the
-meaning of the picture: it is why one topic is three times the area of another.
-What changes is everything around it:
+  * the query runs on demand (`--refresh`), and its result is committed to
+    `data/expertise.json` so builds stay offline and reproducible;
+  * the SVG is inlined as an include (`build/includes/expertise.njk`) so it
+    follows the page's `prefers-color-scheme` tokens;
+  * the drawing is marked decorative and the topics are repeated as a focusable
+    list underneath so keyboard and screen-reader users reach every topic.
 
-    * the query runs once, on demand, and its result is committed to
-      data/expertise.json — the same deal as the talk map's geocodes, so a build
-      needs no network and the picture is reproducible;
-    * the SVG is inlined as an include rather than embedded in a notebook, so it
-      follows the page's prefers-color-scheme tokens, which an <img> could not;
-    * the drawing is marked decorative and the topics are repeated as a real
-      list underneath. Every circle is a link, and an SVG carrying links trips
-      axe's nested-interactive rule and makes its text unmeasurable for the
-      contrast check — the list carries the same information accessibly and the
-      circles stay clickable.
-
-Run: uv run python scripts/build/build_expertise.py [--refresh]
+Run: uv run python -m scripts.build.build_expertise [--refresh]
 """
 
 from __future__ import annotations
@@ -29,12 +20,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Sequence
 from html import escape
-from pathlib import Path
 from typing import Any
 
 import circlify as _circlify_module
@@ -42,11 +33,13 @@ import matplotlib.colors as mcolors
 from circlify import Circle
 from cmcrameri import cm
 
+from scripts.build import paths
+
 logger = logging.getLogger(__name__)
 
-ROOT = Path(__file__).resolve().parents[2]
-CACHE = ROOT / "data" / "expertise.json"
-OUT = ROOT / "build" / "includes" / "expertise.njk"
+ROOT = paths.PROJECT_ROOT
+CACHE = paths.DATA_DIR / "expertise.json"
+OUT = paths.BUILD_INCLUDES_DIR / "expertise.njk"
 
 QID = "Q97455964"
 ENDPOINT = "https://qlever.dev/api/wikidata"
@@ -320,7 +313,7 @@ def render(data: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Build the expertise include from the QLever cache or `--refresh`."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
@@ -329,7 +322,7 @@ def main() -> int:
         action="store_true",
         help="re-query QLever and rewrite the cache",
     )
-    args = parser.parse_args()
+    args = parser.parse_args([] if argv is None else argv)
 
     if args.refresh:
         try:
@@ -365,4 +358,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

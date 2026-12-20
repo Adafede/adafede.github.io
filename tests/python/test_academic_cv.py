@@ -6,6 +6,7 @@ from pathlib import Path
 
 from scripts.build import academic_cv
 from scripts.build.academic_cv import publication_list, talk_list
+from scripts.build.content import entities
 
 
 def test_academic_cv_uses_quarto_publication_and_talk_metadata():
@@ -47,7 +48,7 @@ def test_academic_cv_handles_fixtures_and_cache_clearing(tmp_path: Path, monkeyp
     )
     (authors_dir / "co1.yml").write_text(
         "author:\n  - id: Co1\n    name:\n      literal: Jane Doe\n"
-        "    corresponding: true\n",
+        "    correspondence: true\n",
         encoding="utf-8",
     )
     (content_dir / "articles" / "first" / "2024_a.qmd").write_text(
@@ -70,7 +71,7 @@ def test_academic_cv_handles_fixtures_and_cache_clearing(tmp_path: Path, monkeyp
         encoding="utf-8",
     )
 
-    academic_cv._YAML_CACHE.clear()
+    entities._YAML_CACHE.clear()
     monkeypatch.setattr(academic_cv, "_root", lambda: content_dir)
 
     talks = talk_list()

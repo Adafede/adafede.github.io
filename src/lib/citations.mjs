@@ -11,11 +11,10 @@ import {
 const MONTH_NAMES = MONTHS.map((m) => m[0].toUpperCase() + m.slice(1));
 
 /**
- * CiTO predicates are snake_case in post sources (`[@cites_as_data:key]`)
- * and camelCase in the rendered `[cito:…]` spans produced by Quarto's
- * `filters/extract-cito.lua`.
+ * CiTO predicates are snake_case in post sources (`[@cites_as_data_source:key]`)
+ * and camelCase in rendered `cito:*` RDFa properties and `[cito:…]` labels.
  */
-export const CITO_CANONICAL = {
+const CITO_CANONICAL = {
   cites: "cites",
   cites_as_recommended_reading: "citesAsRecommendedReading",
   cites_as_data_source: "citesAsDataSource",

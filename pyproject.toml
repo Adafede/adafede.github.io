@@ -26,9 +26,6 @@ dev = [
   "rdflib>=7.6.0",
 ]
 
-[tool.basedpyright]
-typeCheckingMode = "basic"
-
 [tool.deptry]
 known_first_party = ["scripts"]
 

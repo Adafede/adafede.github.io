@@ -135,6 +135,16 @@ test("check-document supports boolean sandbox, unquoted img attrs, and entity-de
   assert.ok(ambiguous.some((i) => /lead to 2 different places/.test(i)));
 });
 
+test("agent-endpoints.mjs exits 2 with Build first on missing or empty output directory", (t) => {
+  const missing = run("agent-endpoints.mjs", join(tmpdir(), "no-such-site-dir-for-test"));
+  assert.equal(missing.status, 2);
+  assert.match(missing.stderr, /Build first/);
+
+  const empty = run("agent-endpoints.mjs", tempDir(t, "empty-endpoints-dir-"));
+  assert.equal(empty.status, 2);
+  assert.match(empty.stderr, /Build first/);
+});
+
 test("check-agent-endpoints fails when advertised endpoints are absent from built output", (t) => {
   const dir = tempDir(t, "empty-endpoints-site-");
   writeFileSync(join(dir, "index.html"), "<html></html>");

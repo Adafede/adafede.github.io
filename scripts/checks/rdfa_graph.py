@@ -1,6 +1,6 @@
 """Parse the built site's RDFa and fail on graphs that say the wrong thing.
 
-check-rdfa.mjs only checks that every prefix a page uses is declared. That
+scripts/checks/rdfa.mjs only checks that every prefix a page uses is declared. That
 passes on markup that parses into the wrong triples: an `about` that turns
 "this article has this author" into "this author has this article", or a talk
 whose IRI is also the WebPage the breadcrumb describes. Those only show up once
@@ -14,7 +14,7 @@ processor, and checks the graph itself:
   * no HTML link type (`noopener`, `me`, …) reaches the graph as a property:
     under a schema.org `vocab`, a bare `rel` token is one (src/lib/rdfaRel.mjs).
 
-Run: uv run python scripts/checks/rdfa_graph.py
+Run: uv run python -m scripts.checks.rdfa_graph
 """
 
 from __future__ import annotations
@@ -28,10 +28,11 @@ from pathlib import Path
 from pyRdfa import pyRdfa
 from rdflib import RDF, Graph, Namespace, URIRef
 
+from scripts.build.paths import DIST_DIR
+
 logger = logging.getLogger(__name__)
 
-ROOT = Path(__file__).resolve().parents[2]
-SITE_DIR = ROOT / "dist"
+SITE_DIR = DIST_DIR
 SITE_URL = "https://adafede.github.io"
 _TYPED_TAG_RE = re.compile(r"<[^>]*\btypeof=", re.IGNORECASE)
 SCHEMA = Namespace("https://schema.org/")

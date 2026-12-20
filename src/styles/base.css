@@ -153,7 +153,7 @@ a:hover {
 /* External links get a visual indicator — an arrow-out icon — so readers know
    they are leaving the site. The indicator is added by CSS, not by markup, so
    it degrades gracefully and needs no script. The build-time transform in
-   eleventy.config.mjs marks them rel="external"; they open in the same tab,
+   src/eleventy/transforms.mjs marks them rel="external"; they open in the same tab,
    like every link, so this is a cue about the destination, not a warning.
    Skipped in the header and nav (icon links, source link) and on links that
    already contain a registry icon — the icon is indicator enough. */
@@ -340,5 +340,27 @@ figcaption {
     content: " (" attr(href) ")";
     font-size: 0.85em;
     word-break: break-all;
+  }
+}
+
+/* -------------------------------------------------------- page transitions */
+
+/* Cross-document view transitions. A multi-page site shows a white gap while
+   the next document is fetched and parsed; the browser instead crossfades the
+   old page into the new one, which removes that flash and makes navigation
+   feel immediate even when the response is not. Pure CSS, and a no-op where
+   the API is unsupported. */
+@view-transition {
+  navigation: auto;
+}
+
+/* The crossfade is decoration, so it is dropped with the reader's motion
+   preference. The transition itself still runs: the old page stays on screen
+   until the new one is ready and then swaps instantly, so there is no flash. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

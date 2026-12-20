@@ -10,22 +10,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-import yaml
-
+from scripts.build.content.entities import load_yaml
 from scripts.build.content.frontmatter import normalize_doi, split_frontmatter
+from scripts.build.paths import CONTENT_DIR
 
 Metadata = dict[str, Any]
 _BIB_ENTRY_HEAD_RE = re.compile(r"@(\w+)\s*\{\s*([^,\s]+)")
 _NON_CITEKEY_BIB_TYPES = frozenset({"string", "preamble", "comment"})
-_YAML_CACHE: dict[Path, Metadata] = {}
-
-
-def _load_yaml_cached(path: Path) -> Metadata:
-    resolved = path.resolve()
-    if resolved not in _YAML_CACHE:
-        loaded = yaml.safe_load(resolved.read_text(encoding="utf-8"))
-        _YAML_CACHE[resolved] = loaded if isinstance(loaded, dict) else {}
-    return _YAML_CACHE[resolved]
 
 
 def _normalize_doi(value: Any) -> str:
@@ -33,10 +24,9 @@ def _normalize_doi(value: Any) -> str:
 
 
 def _root() -> Path:
-    """Locate the `content/` root relative to this module."""
-    candidate = Path(__file__).resolve().parents[2] / "content"
-    if (candidate / "_quarto.yml").exists() and (candidate / "talks").is_dir():
-        return candidate
+    """Locate the `content/` root via `scripts.build.paths`."""
+    if (CONTENT_DIR / "_quarto.yml").exists() and (CONTENT_DIR / "talks").is_dir():
+        return CONTENT_DIR
     raise FileNotFoundError("Could not locate the Quarto content root")
 
 
@@ -174,7 +164,7 @@ def _contribution_names(source: Path, metadata: Metadata, field: str) -> set[str
         path = source.parent / relative
         if not path.exists():
             continue
-        data = _load_yaml_cached(path)
+        data = load_yaml(path)
         for author in data.get("author", []) or []:
             if not isinstance(author, dict):
                 continue
@@ -188,9 +178,7 @@ def _contribution_names(source: Path, metadata: Metadata, field: str) -> set[str
                 continue
             if author.get("equal-contributor") and field == "cv-equal-contributors":
                 names.add(literal)
-            if (
-                author.get("correspondence") or author.get("corresponding")
-            ) and field == "cv-corresponding-authors":
+            if author.get("correspondence") and field == "cv-corresponding-authors":
                 names.add(literal)
     return {_key(name) for name in names if name}
 

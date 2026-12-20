@@ -335,10 +335,6 @@
 
 /* ------------------------------------------------------------------- prose */
 
-.prose {
-  max-width: var(--measure);
-}
-
 .prose > :first-child {
   margin-block-start: 0;
 }
@@ -381,7 +377,6 @@
 /* --------------------------------------------------------------- post head */
 
 .post-header {
-  max-width: var(--measure);
   margin-block-end: var(--space-l);
   padding-block-end: var(--space-m);
   border-block-end: 1px solid var(--border);
@@ -449,4 +444,54 @@
   font-size: 0.72rem;
   line-height: 1.6;
   white-space: nowrap;
+}
+
+/* ---------------------------------------------------------- registry icons */
+
+/* Every mark is one square box sized from the line height. The earlier version
+   gave the wordmark-ish marks a wider box to avoid squashing them, which left
+   an empty strip beside them — and the link's underline ran straight through
+   that empty strip, so the gap and the "underlined space" were the same bug. */
+.registry-icon {
+  display: inline-block;
+  /* Inline SVGs default to a black fill rather than inheriting, which leaves a
+     monochrome mark invisible on the dark background. Setting it here covers
+     every drawn mark, present and future, instead of relying on each one to
+     carry fill="currentColor" on each shape. */
+  fill: currentColor;
+  block-size: 1.05em;
+  inline-size: auto;
+  max-inline-size: 1.05em;
+  vertical-align: -0.16em;
+  margin-inline-end: 0.28em;
+  flex-shrink: 0;
+  border-radius: 0;
+}
+
+/* An <img> inside an underlined link takes the underline itself, which draws a
+   line under the icon as well as the label. The icon is decorative, so it is
+   lifted out of the text flow's decoration instead. */
+a .registry-icon {
+  text-decoration: none;
+}
+
+/* Scholia's lockup is device over wordmark, so it only reads above about
+   1.4em. Its box grows with it; the gap after it is the same as every other
+   mark. */
+.registry-icon--scholia {
+  block-size: 1.3em;
+  inline-size: 1.3em;
+  max-inline-size: 1.3em;
+  /* Deeper than the default because this lockup is device-over-wordmark, so its
+     visual centre sits above the middle of its own box. At 1.3em/-0.3em the
+     device lands level with the cap height and the wordmark tucks under the
+     baseline, which is how it reads in the source logo. */
+  vertical-align: -0.3em;
+  /* The file's own aspect metadata is inconsistent; `contain` guarantees the
+     whole lockup is visible rather than cropping the wordmark. */
+  object-fit: contain;
+}
+
+a:hover .registry-icon {
+  opacity: 0.75;
 }

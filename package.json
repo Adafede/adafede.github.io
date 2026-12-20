@@ -25,7 +25,7 @@
     "check:geocache": "uv run python -m scripts.build.build_talkmap --check",
     "build:css": "node scripts/build/build-css.mjs",
     "check:rdfa": "node scripts/checks/rdfa.mjs dist",
-    "check:rdfa-graph": "uv run python scripts/checks/rdfa_graph.py",
+    "check:rdfa-graph": "uv run python -m scripts.checks.rdfa_graph",
     "check:document": "node scripts/checks/document.mjs dist",
     "check:agent-docs": "node scripts/checks/agent-docs.mjs AGENTS.md README.md",
     "check:a11y": "node scripts/checks/a11y.mjs",
@@ -38,7 +38,6 @@
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.8",
-    "@types/node": "^26.6.12",
     "js-yaml": "^5.6.1",
     "lightningcss": "^1.33.0",
     "markdown-it": "^15.1.1"

@@ -142,11 +142,7 @@ def _light_root(css: str) -> str | None:
 
 
 def _inner_root(css: str) -> str | None:
-    """The body of the `:root` declared inside the dark media query.
-
-    There can be more than one `prefers-color-scheme: dark` block (the Shiki one
-    has no tokens), so this finds the media block that actually wraps a `:root`.
-    """
+    """The body of the `:root` declared inside the dark media query."""
     for media in re.finditer(r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{", css):
         # From the media opening brace, walk to its matching brace, then look
         # for :root within that span.

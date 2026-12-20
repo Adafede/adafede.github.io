@@ -23,7 +23,7 @@
  */
 
 /** `rel` tokens that are schema.org properties, and so carry meaning here. */
-export const SCHEMA_REL_TOKENS = new Set(["sameAs", "url", "license"]);
+const SCHEMA_REL_TOKENS = new Set(["sameAs", "url", "license"]);
 
 const A_TAG_RE = /<a\b([^>]*)>/gi;
 const REL_RE = /\srel=(["'])([^"']*)\1/i;

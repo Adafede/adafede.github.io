@@ -12,21 +12,8 @@
  * deliberately absent: they carry `noindex` and point somewhere else, and a
  * sitemap entry for a redirect is a sitemap that lies.
  */
+import { readableDate } from "../../lib/markdown.mjs";
 import buildContent from "./sitecontent.js";
-
-function toIsoDay(value) {
-  if (!value) return undefined;
-  if (value instanceof Date) {
-    return Number.isNaN(value.valueOf())
-      ? undefined
-      : value.toISOString().slice(0, 10);
-  }
-  const text = String(value).trim();
-  if (/^\d{4}-\d{2}$/.test(text)) return `${text}-01`;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-  const d = new Date(text);
-  return Number.isNaN(d.valueOf()) ? undefined : d.toISOString().slice(0, 10);
-}
 
 export default function sitemap() {
   const content = buildContent();
@@ -36,7 +23,11 @@ export default function sitemap() {
   const push = (loc, { lastmod, priority } = {}) => {
     if (!loc || seen.has(loc)) return;
     seen.add(loc);
-    urls.push({ loc, lastmod: toIsoDay(lastmod), priority });
+    urls.push({
+      loc,
+      lastmod: lastmod ? readableDate(lastmod) || undefined : undefined,
+      priority,
+    });
   };
 
   push("/", { priority: "1.0" });
