@@ -21,12 +21,14 @@ import struct
 import subprocess
 from pathlib import Path
 
+from scripts.build import paths
+
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SOURCE_DIR = PROJECT_ROOT / "static" / "images" / "screenshots"
-TARGET_DIR = PROJECT_ROOT / "build" / "assets" / "images" / "screenshots"
-BLOG_DIR = PROJECT_ROOT / "build" / "content" / "posts"
+PROJECT_ROOT = paths.PROJECT_ROOT
+SOURCE_DIR = paths.STATIC_DIR / "images" / "screenshots"
+TARGET_DIR = paths.BUILD_ASSETS_DIR / "images" / "screenshots"
+BLOG_DIR = paths.BUILD_CONTENT_DIR / "posts"
 MAX_DIMENSION = 1400
 
 IMAGE_RE = re.compile(

@@ -19,8 +19,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     permissions:
       contents: read
     steps:
@@ -37,10 +35,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            nasm \
-            libqpdf-dev \
-            libxslt1-dev \
-            librsvg2-bin \
             webp \
             texlive-latex-extra \
             texlive-fonts-recommended \

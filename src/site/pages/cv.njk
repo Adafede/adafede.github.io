@@ -11,16 +11,10 @@ permalink: /cv.html
   <meta property="name" content="{{ site.author }}" />
   <header class="cv-header">
     <h1 about="{{ site.url }}/cv.html" property="name">Curriculum Vitæ</h1>
-    {# The facts: profession, status, field, languages. Only `left` is printed.
+    {# The facts: profession, status, field, languages.
        Keeping `profession` in the definition list rather than as a standalone
        large paragraph avoids WAVE's "possible heading" alert on short,
-       20px-styled paragraphs.
-
-       `right` is deliberately dropped, and that is the whole point of the split.
-       In the source it is where the phone number, the email, this site's own URL
-       and the postcode ended up — attached to Field and to Languages — because
-       there was nowhere else for them to go. cv/template.tex reads those same
-       values into the PDF, which is where they belong. #}
+       20px-styled paragraphs. #}
     {% if curriculum.meta.profession or curriculum.meta.meta.length %}
     <dl class="cv-header__facts">
       {% if curriculum.meta.profession %}
@@ -49,9 +43,7 @@ permalink: /cv.html
     </dl>
     {% endif %}
     {# Contact details come from `cvcontact` in content/cv/cv.qmd, which names each one,
-       so nothing here has to be read back out of a sentence. The `right` field
-       of cvmeta is left alone: that block is what content/cv/template.tex prints into
-       the PDF, and it still carries the phone number and the full address.
+       so nothing here has to be read back out of a sentence.
 
        Only the email and the town reach this page at all: the migration does not
        even carry `phone` or `website` across, so there is nothing here to

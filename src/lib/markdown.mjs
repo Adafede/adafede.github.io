@@ -108,7 +108,7 @@ export function delimitedInlineRule(mdi, markerCode, markerChar, name, tag) {
     `<${tag}>${escapeHtml(tokens[idx].content)}</${tag}>`;
 }
 
-export function resolvePanelLang(label) {
+function resolvePanelLang(label) {
   const lower = String(label ?? "")
     .trim()
     .toLowerCase();

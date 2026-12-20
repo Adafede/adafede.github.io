@@ -165,7 +165,7 @@ export default function buildData() {
       education: readJson("cv/education.json", { label: "", entries: [] }),
       awards: readJson("cv/awards.json", { label: "", entries: [] }),
       sports: readJson("cv/sports.json", { label: "", entries: [] }),
-      meta: readJson("cv/meta.json", { profession: "", footer: {}, meta: [] }),
+      meta: readJson("cv/meta.json", { profession: "", meta: [] }),
     })),
   };
   return singleton;

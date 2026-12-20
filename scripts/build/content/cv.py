@@ -8,7 +8,7 @@ import logging
 import re
 from pathlib import Path
 
-from scripts.build.content import paths
+from scripts.build import paths
 from scripts.build.content.frontmatter import (
     Metadata,
     clean_abstract,
@@ -129,7 +129,7 @@ def parse_cv_entry(path: Path) -> Metadata | None:
     }
 
 
-def migrate_cv(clean: bool) -> int:
+def migrate_cv() -> int:
     """Migrate CV section partials, bio markdown, and header metadata to JSON."""
     written = 0
     target_dir = paths.BUILD_CONTENT_DIR / "cv"
@@ -143,11 +143,6 @@ def migrate_cv(clean: bool) -> int:
         entries = [e for e in entries if e]
 
         target = target_dir / f"{folder}.json"
-        if clean:
-            if target.exists():
-                target.unlink()
-            continue
-
         target.write_text(
             json.dumps(
                 {"label": label, "entries": entries},
@@ -163,38 +158,29 @@ def migrate_cv(clean: bool) -> int:
     bio = paths.CV_DIR / "_bio.qmd"
     if bio.exists():
         target = target_dir / "bio.md"
-        if clean:
-            if target.exists():
-                target.unlink()
-        else:
-            _, body = split_frontmatter(bio.read_text(encoding="utf-8"))
-            body = re.sub(r"^##\s+Bio\s*\n", "", body.lstrip())
-            target.write_text(convert_body(body, extra_depth=3), encoding="utf-8")
-            logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
-            written += 1
+        _, body = split_frontmatter(bio.read_text(encoding="utf-8"))
+        body = re.sub(r"^##\s+Bio\s*\n", "", body.lstrip())
+        target.write_text(convert_body(body), encoding="utf-8")
+        logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
+        written += 1
 
     cv_meta_source = paths.CV_DIR / "cv.qmd"
     if cv_meta_source.exists():
         meta, _ = split_frontmatter(cv_meta_source.read_text(encoding="utf-8"))
         target = target_dir / "meta.json"
-        if clean:
-            if target.exists():
-                target.unlink()
-        else:
-            payload = {
-                "profession": meta.get("cvprofession"),
-                "footer": meta.get("cvfooter") or {},
-                "meta": meta.get("cvmeta") or [],
-                "contact": {
-                    "email": (meta.get("cvcontact") or {}).get("email"),
-                    "location": (meta.get("cvcontact") or {}).get("location"),
-                },
-            }
-            target.write_text(
-                json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
-            logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
-            written += 1
+        payload = {
+            "profession": meta.get("cvprofession"),
+            "meta": meta.get("cvmeta") or [],
+            "contact": {
+                "email": (meta.get("cvcontact") or {}).get("email"),
+                "location": (meta.get("cvcontact") or {}).get("location"),
+            },
+        }
+        target.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
+        written += 1
 
     return written

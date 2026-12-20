@@ -4,26 +4,14 @@ metadata-files:
   - ../entities/affiliations/ethz_imsb_zamboni.yml
 categories:
   - Open Science
-citation: true
-comments:
-  giscus:
-    repo: adafede/adafede.github.io
-  hypothesis:
-    showHighlights: always
-creative_commons: CC BY
 date: 2025-08-04
 doi: 10.59350/yckwd-9vm79
 format:
-  html:
-    filters:
-      - cito
   pdf:
     filters:
       - cito
-  markdown: default
 format-links:
   - pdf
-google-scholar: true
 license: CC BY
 link-citations: true
 title: >-

@@ -1,8 +1,8 @@
 const SITE = {
   author: "Adriano Rutz",
-  // Keep `_quarto.yml`'s feed description verbatim (ASCII hyphen and
-  // US "specializing"), because subscribers have polled this feed string for
-  // years; the site pages themselves use British "specialising" and en dash.
+  // Keep the historical feed description verbatim (ASCII hyphen and
+  // US "specializing") for existing subscribers; site pages use British
+  // "specialising" and an en dash.
   description:
     "Personal website of Adriano Rutz - Swiss Pharmaceutical Scientist specializing in metabolomics, mass spectrometry, and natural products research.",
 };
@@ -29,7 +29,7 @@ function isoOffset(date) {
  * template is how you end up with an unescaped quote in a title.
  *
  * `renderBody` is passed in rather than imported, so this stays a pure function
- * of its arguments and the Markdown pipeline stays in eleventy.config.mjs.
+ * of its arguments and the Markdown pipeline stays in `src/eleventy/markdown.mjs`.
  *
  * The fields below that are not part of the JSON Feed spec are the ones Quarto's
  * feed carried and its readers parse: `_references` (the DOIs a post cites,

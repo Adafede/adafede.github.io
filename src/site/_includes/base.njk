@@ -158,7 +158,7 @@
     {# Simple Analytics — JavaScript-free pixel (docs.simpleanalytics.com/without-javascript).
        Hostname and path are passed explicitly so visits still count when a browser
        omits the referrer. External links are handled at build time by the
-       externalLinks transform in eleventy.config.mjs. #}
+       externalLinks transform in src/eleventy/transforms.mjs. #}
     <img
       src="https://queue.simpleanalyticscdn.com/noscript.gif?hostname=adafede.github.io&amp;path={{ cleanPath | urlencode }}"
       alt=""

@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from scripts.build.content import paths
+from scripts.build import paths
 from scripts.build.content.entities import normalize_authors, resolve_metadata_files
 from scripts.build.content.frontmatter import (
     FILENAME_RE,
@@ -66,7 +66,7 @@ def build_frontmatter(
 
     if meta.get("description"):
         out["description"] = str(meta["description"])
-    license_obj = normalize_license(meta.get("license") or meta.get("creative_commons"))
+    license_obj = normalize_license(meta.get("license"))
     if license_obj:
         out["license"] = license_obj
     doi_value = normalize_doi(meta.get("doi"))
@@ -82,13 +82,10 @@ def build_frontmatter(
     if pdf_slug and pdf_available(pdf_slug):
         out["pdf"] = f"/posts/{pdf_slug}.pdf"
 
-    if (paths.POSTS_DIR / "references.bib").exists():
-        out["bibliography"] = "../../../content/posts/references.bib"
-
     return prune(out)
 
 
-def migrate_posts(clean: bool = False, out_dir: Path | None = None) -> int:
+def migrate_posts(out_dir: Path | None = None) -> int:
     """Migrate `content/posts/*.qmd` into `build/content/posts/*.md`."""
     target_dir = (paths.BUILD_CONTENT_DIR / "posts") if out_dir is None else out_dir
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -106,24 +103,16 @@ def migrate_posts(clean: bool = False, out_dir: Path | None = None) -> int:
         meta, body = split_frontmatter(text)
         meta = {**resolve_metadata_files(meta, paths.POSTS_DIR), **meta}
 
-        if not meta.get("author") and meta.get("authors_for_feed"):
-            meta.setdefault("author", meta["authors_for_feed"])
-
         target = target_dir / f"{date_hint}_{slug}.md"
-        if clean:
-            target.unlink(missing_ok=True)
-            continue
         write(
             target,
             build_frontmatter(meta, slug, date_hint, pdf_slug=f"{date_hint}_{slug}"),
             body,
-            extra_depth=3,
         )
         expected.add(target)
         logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
         written += 1
 
-    if not clean:
-        prune_stale_markdown(target_dir, expected)
+    prune_stale_markdown(target_dir, expected)
 
     return written

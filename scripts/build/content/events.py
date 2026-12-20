@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from scripts.build.content import paths
+from scripts.build import paths
 from scripts.build.content.entities import normalize_authors, resolve_metadata_files
 from scripts.build.content.frontmatter import (
     FILENAME_RE,
@@ -56,7 +56,7 @@ def build_event_frontmatter(
     return prune(out)
 
 
-def migrate_events(clean: bool = False) -> int:
+def migrate_events() -> int:
     """Migrate `content/talks/*.qmd` and `content/teaching/*.qmd`."""
     written = 0
     for source_dir, kind in (
@@ -72,18 +72,13 @@ def migrate_events(clean: bool = False) -> int:
             match = FILENAME_RE.match(source.stem)
             date_hint = match.group(1) if match else None
             target = out_dir / f"{source.stem}.md"
-            if clean:
-                target.unlink(missing_ok=True)
-                continue
             write(
                 target,
                 build_event_frontmatter(meta, date_hint, kind),
                 body,
-                extra_depth=3,
             )
             expected_events.add(target)
             logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
             written += 1
-        if not clean:
-            prune_stale_markdown(out_dir, expected_events)
+        prune_stale_markdown(out_dir, expected_events)
     return written

@@ -14,15 +14,15 @@ from scripts.build.content.varia import migrate_varia
 logger = logging.getLogger(__name__)
 
 
-def migrate(clean: bool = False) -> int:
-    """Migrate all site content sections into `build/content/` or clean them."""
+def migrate() -> int:
+    """Migrate all site content sections into `build/content/`."""
     authors_all, affils_all = collect_entities()
     written = 0
-    written += migrate_posts(clean)
-    written += migrate_events(clean)
-    written += migrate_varia(clean)
-    written += migrate_articles(clean, affils_all)
-    written += migrate_cv(clean)
+    written += migrate_posts()
+    written += migrate_events()
+    written += migrate_varia()
+    written += migrate_articles(affils_all)
+    written += migrate_cv()
 
     logger.info(
         "\n%d authors, %d affiliations in registry",

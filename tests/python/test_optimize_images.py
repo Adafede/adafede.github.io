@@ -30,8 +30,6 @@ def test_preserves_png_dimensions_without_webp_converter(tmp_path, monkeypatch):
 
 
 def test_preserves_images_inside_fenced_code_blocks(tmp_path, monkeypatch):
-    import struct
-
     source_dir = tmp_path / "screenshots"
     posts_dir = tmp_path / "posts"
     source_dir.mkdir()

@@ -81,19 +81,19 @@ button.
 
 ### Other commands
 
-  | Command                     | Purpose                                                       |
-  | ----------------------      | ------------------------------------------------------------- |
-  | `bun run dev`               | Serve Eleventy locally with hot reload.                       |
-  | `bun run test`              | Run the Python and JavaScript test suites.                    |
-  | `bun run build`             | Build only the Eleventy HTML site (no PDFs, no sync).         |
-  | `bun run sync:content`      | Re-sync `build/content/` and generated assets only.           |
-  | `bun run render-pdfs`       | Render only the Quarto PDFs.                                  |
-  | `bun run refresh:data`      | Refresh `data/expertise.json` and `data/geocache.json`.       |
-  | `bun run refresh:expertise` | Re-query Wikidata and update `data/expertise.json`.           |
-  | `bun run refresh:geocache`  | Look up missing talk locations into `data/geocache.json`.     |
-  | `bun run check:geocache`    | Verify every talk location exists in `data/geocache.json`.    |
-  | `bun run check`             | Validate links, RDFa, document structure, and color contrast. |
-  | `bun run check:a11y`        | Run pa11y (axe + HTMLCS, WCAG 2 AAA) over every built page.   |
+  | Command                     | Purpose                                                            |
+  | ----------------------      | -------------------------------------------------------------      |
+  | `bun run dev`               | Serve Eleventy locally with hot reload.                            |
+  | `bun run test`              | Run the Python and JavaScript test suites.                         |
+  | `bun run build`             | Build only the Eleventy HTML site (no PDFs, no sync).              |
+  | `bun run sync:content`      | Re-sync `build/content/` and generated assets only.                |
+  | `bun run render-pdfs`       | Render only the Quarto PDFs.                                       |
+  | `bun run refresh:data`      | Refresh `data/expertise.json` and `data/geocache.json`.            |
+  | `bun run refresh:expertise` | Re-query Wikidata (via `QLever`) and update `data/expertise.json`. |
+  | `bun run refresh:geocache`  | Look up missing talk locations into `data/geocache.json`.          |
+  | `bun run check:geocache`    | Verify every talk location exists in `data/geocache.json`.         |
+  | `bun run check`             | Validate links, RDFa, document structure, and color contrast.      |
+  | `bun run check:a11y`        | Run pa11y (axe + HTMLCS, WCAG 2 AAA) over every built page.        |
 
 `check:a11y` tests every `*.html` under `dist/` (discovered from the build
 output) with the settings in `config/pa11yci.json`, on a site already served on

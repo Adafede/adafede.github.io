@@ -14,9 +14,6 @@ from PIL import Image
 # room to spare and stays sharp on a 3x phone. 320px was only 1.8x, which reads
 # as a soft thumbnail on exactly the devices most likely to be looking at it.
 MAX_SIZE = (512, 512)
-# The second, smaller preview offered in `srcset`: what a 1x screen needs for
-# the same box. Without it a desktop downloads 512px to show 176px.
-SMALL_SIZE = (256, 256)
 
 
 def encode_webp(cwebp: str, png: Path, target: Path) -> None:
@@ -60,8 +57,7 @@ def optimize_artwork(
         png = tmp_dir / "artwork.png"
         encoded = tmp_dir / "artwork.webp"
         with Image.open(source) as image:
-            ext = source.suffix[1:].upper()
-            expected_format = "JPEG" if ext == "JPG" else ext
+            expected_format = source.suffix[1:].upper()
             if image.format != expected_format:
                 return False
             if getattr(image, "n_frames", 1) > 1:

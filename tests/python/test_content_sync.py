@@ -130,9 +130,7 @@ def test_author_file_names_carry_their_affiliation():
         suffix = "MULTI" if len(refs) > 1 else refs[0]
         for flag, mark in (
             ("correspondence", "_corr"),
-            ("corresponding", "_corr"),
             ("equal-contributor", "_eq"),
-            ("equalContributor", "_eq"),
             ("deceased", "_deceased"),
         ):
             if entry.get(flag):
@@ -205,22 +203,6 @@ def test_cv_entries_carry_both_years_of_their_range():
         )
 
 
-def test_the_bibliography_is_resolved_against_the_project_root(tmp_path, monkeypatch):
-    """The bibliography key was gated on a cwd-relative path.
-
-    `Path("posts") / "references.bib"` resolves against whatever directory the
-    process was started in, so every post silently lost its bibliography the
-    moment the script was invoked from anywhere but the repo root. The build happens to
-    run it from the root, which is why it went unnoticed.
-    """
-    from scripts.build.content.posts import build_frontmatter
-
-    monkeypatch.chdir(tmp_path)
-    frontmatter = build_frontmatter({"title": "T"}, "slug", "2026-01-01")
-
-    assert frontmatter["bibliography"] == "../../../content/posts/references.bib"
-
-
 def test_prune_keeps_tags_but_drops_the_other_empty_values():
     """An entry with no topics is a fact about the entry; every other empty
     value is a field that was never set."""
@@ -231,7 +213,7 @@ def test_prune_keeps_tags_but_drops_the_other_empty_values():
 
 def test_content_pipeline_paths_are_anchored_to_the_project_root():
     """Content pipeline paths must be absolute and anchored to the repo root."""
-    from scripts.build.content import paths
+    from scripts.build import paths
 
     assert paths.PROJECT_ROOT.is_absolute()
     for path in (
@@ -252,64 +234,6 @@ def test_content_pipeline_paths_are_anchored_to_the_project_root():
     assert paths.DIST_DIR.is_absolute()
 
 
-def test_clean_removes_generated_files_and_writes_none(tmp_path, monkeypatch):
-    """`--clean` is documented as "remove generated files and exit".
-
-    Each section only skipped the write when the target already existed, so a
-    clean run over a tree that had never been built wrote every file instead of
-    removing them.
-    """
-    from scripts.build.content import migrate, paths
-
-    for name in ("posts", "talks", "teaching", "varia/tools", "articles/first"):
-        (tmp_path / "content" / name).mkdir(parents=True)
-    for kind in ("authors", "affiliations"):
-        (tmp_path / "content" / "entities" / kind).mkdir(parents=True)
-    (tmp_path / "content" / "posts" / "2026-01-01_a.qmd").write_text(
-        "---\ntitle: A\n---\nx\n",
-    )
-    (tmp_path / "content" / "talks" / "2026-01-02_b.qmd").write_text(
-        "---\ntitle: B\n---\n",
-    )
-    (tmp_path / "content" / "varia" / "tools" / "c.qmd").write_text(
-        "---\ntitle: C\n---\n",
-    )
-    (tmp_path / "content" / "articles" / "first" / "2026-01-03_d.qmd").write_text(
-        "---\ntitle: D\n---\n",
-    )
-
-    monkeypatch.setattr(paths, "PROJECT_ROOT", tmp_path)
-    for attr, rel in {
-        "CONTENT_DIR": "content",
-        "POSTS_DIR": "content/posts",
-        "TALKS_DIR": "content/talks",
-        "TEACHING_DIR": "content/teaching",
-        "VARIA_DIR": "content/varia",
-        "ARTICLES_DIR": "content/articles",
-        "CV_DIR": "content/cv",
-        "ENTITIES_DIR": "content/entities",
-        "BUILD_DIR": "build",
-        "BUILD_CONTENT_DIR": "build/content",
-        "BUILD_ASSETS_DIR": "build/assets",
-    }.items():
-        monkeypatch.setattr(paths, attr, tmp_path / rel)
-
-    migrate(clean=False)
-    content = tmp_path / "build" / "content"
-    assert sorted(p.name for p in content.rglob("*.md")) == [
-        "2026-01-01_a.md",
-        "2026-01-02_b.md",
-        "2026-01-03_d.md",
-        "c.md",
-    ]
-
-    migrate(clean=True)
-    assert not [p for p in content.rglob("*") if p.is_file()]
-
-    assert migrate(clean=True) == 0
-    assert not [p for p in content.rglob("*") if p.is_file()]
-
-
 def test_convert_body_preserves_code_language_and_non_quarto_fences():
     from scripts.build.content.markdown import convert_body
 
@@ -318,7 +242,7 @@ def test_convert_body_preserves_code_language_and_non_quarto_fences():
         "```{sh}\n#| label: demo\n#| eval: false\necho hi\n```\n\n"
         "```python\n#| literal comment inside python\nx = 1\n```\n"
     )
-    rendered = convert_body(source, extra_depth=3)
+    rendered = convert_body(source)
     assert "```sh\necho hi\n```" in rendered
     assert "#| label: demo" not in rendered
     assert "```python\n#| literal comment inside python\nx = 1\n```" in rendered
@@ -327,7 +251,7 @@ def test_convert_body_preserves_code_language_and_non_quarto_fences():
 def test_migrate_articles_drops_string_null_identifiers(tmp_path, monkeypatch):
     import json
 
-    from scripts.build.content import paths
+    from scripts.build import paths
     from scripts.build.content.articles import migrate_articles
 
     monkeypatch.setattr(paths, "PROJECT_ROOT", tmp_path)
@@ -342,7 +266,6 @@ def test_migrate_articles_drops_string_null_identifiers(tmp_path, monkeypatch):
         (tmp_path / rel).mkdir(parents=True)
 
     written = migrate_articles(
-        clean=False,
         affils_all={"x": {"name": "Inst X", "ror": "null", "qid": "~"}},
     )
     assert written == 1
@@ -366,7 +289,8 @@ def test_strip_inline_markdown_strips_links_without_catastrophic_backtracking():
 
 def test_migrate_prunes_stale_markdown_when_source_is_removed(tmp_path, monkeypatch):
     """Deleting a source `.qmd` removes its generated `.md` on the next migrate."""
-    from scripts.build.content import migrate, paths
+    from scripts.build import paths
+    from scripts.build.content import migrate
 
     for name in ("posts", "talks", "teaching", "varia/tools", "articles/first"):
         (tmp_path / "content" / name).mkdir(parents=True)
@@ -397,7 +321,7 @@ def test_migrate_prunes_stale_markdown_when_source_is_removed(tmp_path, monkeypa
     }.items():
         monkeypatch.setattr(paths, attr, tmp_path / rel)
 
-    migrate(clean=False)
+    migrate()
     content = tmp_path / "build" / "content"
     assert sorted(p.name for p in content.rglob("*.md")) == [
         "2026-01-01_keep.md",
@@ -407,5 +331,5 @@ def test_migrate_prunes_stale_markdown_when_source_is_removed(tmp_path, monkeypa
 
     drop_post.unlink()
     drop_article.unlink()
-    migrate(clean=False)
+    migrate()
     assert sorted(p.name for p in content.rglob("*.md")) == ["2026-01-01_keep.md"]

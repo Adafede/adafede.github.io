@@ -1,7 +1,7 @@
 /**
  * Run pa11y-ci (axe + HTML_CodeSniffer, WCAG 2 AAA) over every built page.
  *
- * `.pa11yci.json` -> `config/pa11yci.json` holds the settings; the URL list is not kept by hand. A
+ * `config/pa11yci.json` holds the settings; the URL list is not kept by hand. A
  * hand-kept list tested whichever pages someone remembered to add, so a new
  * page type could ship untested. Every `*.html` under `dist/` is
  * collected here and checked on the server that is already running on

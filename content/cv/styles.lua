@@ -150,4 +150,4 @@ end
 -- through it first, and the date range loses its dashes -- so the fix, if it is
 -- ever needed, is a separate filter applied to body text rather than an extra
 -- function in this one. Nothing in the CV sources currently uses those
--- characters; `rg '[·±×©→]' cv/` is empty.
+-- characters; `rg '[·±×©→]' content/cv/` is empty.

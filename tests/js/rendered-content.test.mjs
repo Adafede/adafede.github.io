@@ -118,6 +118,7 @@ test(
     );
 
     const headersText = readFileSync(join(ROOT, "static", "_headers"), "utf-8");
+    const globalBlock = headersText.split(/^\/\*$/m)[1]?.split(/^(?:\/|#)/m)[0] ?? "";
     const cspLine =
       headersText
         .split("\n")
@@ -125,6 +126,15 @@ test(
       "";
     assert.match(cspLine, /script-src 'none'/);
     assert.doesNotMatch(cspLine, /simpleanalytics/i);
+    assert.doesNotMatch(cspLine, /scholia\.wiki/i);
+    assert.doesNotMatch(headersText, /^\/llms\.txt>;/m);
+    assert.doesNotMatch(globalBlock, /^\s*Content-Type:\s*text\/markdown/m);
+    const linkLine =
+      globalBlock
+        .split("\n")
+        .find((line) => line.trimStart().startsWith("Link:")) ?? "";
+    assert.match(linkLine, /<\/llms\.txt>/);
+    assert.match(linkLine, /<\/\.well-known\/ai-catalog\.json>/);
 
     const nestedPostHtml = readFileSync(
       join(site, "posts", "2026-01-20_chem_flow.html"),
@@ -186,6 +196,11 @@ test(
         `${name}: must not contain plaintext email address`,
       );
     }
+
+    assert.ok(
+      !cvHtml.toLowerCase().includes("adriano.rutz@ik.me"),
+      "cv.html: must not contain plaintext CV email address",
+    );
 
     for (const [name, html] of [
       ["index.html", indexHtml],

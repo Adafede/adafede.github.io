@@ -72,12 +72,12 @@ but locally it can mislead `bun run check`.
 - `src/styles/` — modular CSS (`src/styles/main.css`, `src/styles/tokens.css`,
   `src/styles/base.css`, `src/styles/layout.css`, `src/styles/listings.css`,
   `src/styles/pages.css`, `src/styles/responsive.css`).
-- `content/` — single source of truth for authored `.qmd` pages, `content/entities/{authors,affiliations}/*.yml`, `content/_quarto.yml` (PDF-only), `content/_extensions/`, `content/_filters/`.
+- `content/` — single source of truth for authored `.qmd` pages, `content/entities/{authors,affiliations}/*.yml`, `content/_quarto.yml` (PDF-only), and `content/_extensions/`.
 - `static/` — single source of truth for static web-root assets (`.well-known/`, `images/`, `logos/`, `llm*.txt`, `robots.txt`, `humans.txt`, `_headers`, `site.webmanifest`).
 - `data/` — committed datasets and caches (`expertise.json`, `geocache.json`, `world-land.json`).
 - `config/` — explicit tool configs (`pa11yci.json`, `typos.toml`, `vale.ini`); autodiscovered dotfiles (`.panache.toml`, `.tombi.toml`) stay at root.
-- `docs/` — ADRs under `docs/decisions/` and `docs/questions.md`.
-- `scripts/build/` — content sync (`scripts/build/content/`), `academic_cv.py`, `build_talkmap.py`, `build_expertise.py`, `optimize_images.py`, `optimize_artwork.py`, `fetch-artwork.mjs`, `artwork-size.mjs`, `build-css.mjs`, `inline-css.mjs`, `render-pdfs.mjs`, `clean.mjs`.
+- `docs/` — single current-state architecture guide (`docs/architecture.md`).
+- `scripts/build/` — shared `paths.py`, content sync (`scripts/build/content/`), `academic_cv.py`, `build_talkmap.py`, `build_expertise.py`, `optimize_images.py`, `optimize_artwork.py`, `fetch-artwork.mjs`, `artwork-size.mjs`, `build-css.mjs`, `inline-css.mjs`, `render-pdfs.mjs`, `clean.mjs`.
 - `scripts/checks/` — 9 validators (`a11y`, `agent-docs`, `agent-endpoints`, `contrast`, `document`, `links`, `no-local-paths`, `rdfa`, `rdfa_graph.py`).
 - `tests/python/` and `tests/js/` — `pytest` and `node --test` suites.
 - `build/` and `dist/` — GENERATED, gitignored. Never edit.

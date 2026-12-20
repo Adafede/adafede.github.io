@@ -10,7 +10,7 @@
  * Run: node scripts/checks/agent-endpoints.mjs            # strict
  *      node scripts/checks/agent-endpoints.mjs --if-built # skip if unbuilt
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,14 +63,14 @@ function resolveBuiltFile(siteDir, url) {
   return direct;
 }
 
-if (!existsSync(SITE)) {
-  const msg = `${SITE}: not built. Run \`bun run build:eleventy\` first.`;
+if (!existsSync(SITE) || readdirSync(SITE).length === 0) {
+  const msg = `Build first: ${SITE} is missing or empty. Run \`bun run build:eleventy\` first.`;
   if (ifBuilt) {
     console.log(`  ${msg} Skipped (--if-built).`);
     process.exit(0);
   }
   console.error(msg);
-  process.exit(1);
+  process.exit(2);
 }
 
 const URL_IN_SOURCE = new RegExp(

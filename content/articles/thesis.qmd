@@ -234,11 +234,3 @@ lavoro presentato, che integra strategie analitiche e computazionali, mira a
 rendere più efficace la ricerca sulla metabolomica vegetale per la salute
 pubblica, la sicurezza di alimenti e bevande e la scienza di base.
 :::
-
-```{=html}
-<iframe width="100%"
-        height="700px"
-        src="https://qlever.scholia.wiki/work/{{< meta qid >}}"
-        title="Scholia entry">
-</iframe>
-```

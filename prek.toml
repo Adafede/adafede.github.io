@@ -48,11 +48,6 @@ rev = "v1.53.0"
 hooks = [{ id = "typos", args = ["--config", "config/typos.toml", "--force-exclude"] }]
 
 [[repos]]
-repo = "https://github.com/shellcheck-py/shellcheck-py"
-rev = "v0.11.0.1-1"
-hooks = [{ id = "shellcheck" }]
-
-[[repos]]
 repo = "local"
 hooks = [
   { id = "ty-check", name = "ty-check", language = "python", entry = "ty check", exclude = '^(?!.*\.py$).*$', additional_dependencies = ["ty"] },
@@ -99,7 +94,7 @@ hooks = [{ id = "zizmor", entry = "zizmor --fix=all .github" }]
 # undefined cross-reference label. Excluded here rather than in .panache.toml
 # because panache's own config schema moved around the pinned hook (v3.18.0),
 # the locally installed binary, so prek's exclude regex is the stable layer.
-# Vale excludes it the same way, via its own .vale.ini section.
+# Vale excludes it the same way, via its own config/vale.ini section.
 [[repos]]
 repo = "https://github.com/jolars/panache-pre-commit"
 rev = "v3.20.1"
@@ -107,8 +102,3 @@ hooks = [
   { id = "panache-format", exclude = '^AGENTS\.md$' },
   { id = "panache-lint", exclude = '^AGENTS\.md$' },
 ]
-
-[[repos]]
-repo = "https://github.com/adafede/pre-commit-uv-pep723-upgrade"
-rev = "v0.0.1"
-hooks = [{ id = "uv-pep723-upgrade" }]

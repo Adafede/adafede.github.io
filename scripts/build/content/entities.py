@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from scripts.build.content import paths
+from scripts.build import paths
 from scripts.build.content.frontmatter import Metadata, compact, optional_str
 
 logger = logging.getLogger(__name__)
@@ -217,9 +217,9 @@ def normalize_authors(meta: Metadata) -> list[Metadata]:
                 ],
             },
         )
-        if entry.get("correspondence") or entry.get("corresponding"):
+        if entry.get("correspondence"):
             item["corresponding"] = True
-        if entry.get("equal-contributor") or entry.get("equalContributor"):
+        if entry.get("equal-contributor"):
             item["equalContributor"] = True
         out.append(item)
     return out

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from scripts.build.content import paths
+from scripts.build import paths
 from scripts.build.content.frontmatter import (
     Metadata,
     prune,
@@ -33,7 +33,7 @@ def build_card_frontmatter(meta: Metadata) -> Metadata:
     return prune(out)
 
 
-def migrate_varia(clean: bool = False) -> int:
+def migrate_varia() -> int:
     """Migrate `content/varia/**/*.qmd` into `build/content/varia/`."""
     written = 0
     varia_out_root = paths.BUILD_CONTENT_DIR / "varia"
@@ -47,14 +47,10 @@ def migrate_varia(clean: bool = False) -> int:
         frontmatter["group"] = group
         target = varia_out_root / group / f"{source.stem}.md"
         target.parent.mkdir(parents=True, exist_ok=True)
-        if clean:
-            target.unlink(missing_ok=True)
-            continue
-        write(target, frontmatter, body, extra_depth=4)
+        write(target, frontmatter, body)
         expected_varia.add(target)
         logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
         written += 1
 
-    if not clean:
-        prune_stale_markdown(varia_out_root, expected_varia)
+    prune_stale_markdown(varia_out_root, expected_varia)
     return written

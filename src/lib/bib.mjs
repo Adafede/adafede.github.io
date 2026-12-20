@@ -1,8 +1,9 @@
 /**
- * Minimal BibTeX reader, just enough to render author/year/title/venue/DOI.
- * Quarto used pandoc-citeproc with the CSL files in the repo root; this is a
- * deliberate simplification so the Eleventy build stays dependency-light.
+ * Minimal BibTeX reader, just enough to render author/year/title/venue/DOI
+ * so the Eleventy build stays dependency-light.
  */
+import { decodeEntities } from "./html.mjs";
+
 function isEscaped(text, index) {
   let backslashes = 0;
   for (let k = index - 1; k >= 0 && text[k] === "\\"; k--) backslashes++;
@@ -441,12 +442,7 @@ export function referenceDoi(entryHtml) {
     /href="https?:\/\/(?:dx\.)?doi\.org\/([^"]+)"/i,
   );
   if (!match) return null;
-  return match[1]
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
+  return decodeEntities(match[1]);
 }
 
 /**
