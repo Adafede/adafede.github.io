@@ -23,9 +23,9 @@
       416
     ],
     [
-      "Q874296",
-      "tandem mass spectrometry",
-      384
+      "Q420",
+      "biology",
+      392
     ],
     [
       "Q112505120",
@@ -33,24 +33,14 @@
       384
     ],
     [
-      "Q420",
-      "biology",
-      352
+      "Q874296",
+      "tandem mass spectrometry",
+      384
     ],
     [
       "Q180809",
       "mass spectrometry",
       352
-    ],
-    [
-      "Q177005",
-      "computational biology",
-      344
-    ],
-    [
-      "Q10359898",
-      "NMR spectroscopy",
-      288
     ],
     [
       "Q2013",
@@ -63,9 +53,19 @@
       288
     ],
     [
+      "Q10359898",
+      "NMR spectroscopy",
+      288
+    ],
+    [
       "Q112506514",
       "msConvert",
       288
+    ],
+    [
+      "Q177005",
+      "computational biology",
+      280
     ],
     [
       "Q898987",
@@ -73,13 +73,13 @@
       272
     ],
     [
-      "Q79529",
-      "chemical substance",
+      "Q7094",
+      "biochemistry",
       264
     ],
     [
-      "Q7094",
-      "biochemistry",
+      "Q79529",
+      "chemical substance",
       264
     ],
     [
