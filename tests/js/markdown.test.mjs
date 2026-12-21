@@ -95,7 +95,7 @@ test("date helpers coerce partial dates and return empty strings on invalid date
   assert.equal(isoDate("2026-02-11"), "2026-02-11T00:00:00.000Z");
   assert.equal(toRfc822("2026-02-11"), "Wed, 11 Feb 2026 00:00:00 GMT");
 
-  for (const bad of ["not-a-date", "2026-99-99"]) {
+  for (const bad of ["not-a-date", "2026-99-99", "", null, undefined]) {
     assert.equal(readableDate(bad), "");
     assert.equal(monthDay(bad), "");
     assert.equal(formatYear(bad), "");

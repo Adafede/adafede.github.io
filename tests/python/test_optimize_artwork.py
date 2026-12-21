@@ -61,3 +61,37 @@ def test_small_preview_is_made_from_the_webp_preview_at_the_smaller_size(tmp_pat
     assert optimize_artwork(source, target, (256, 256))
     with Image.open(target) as image:
         assert image.size == (256, 128)
+
+
+def test_batch_mode_processes_multiple_jobs_in_one_invocation(tmp_path):
+    """`--batch` returns per-job exit codes `[0, 2]` in a single Python process."""
+    import json
+    import subprocess
+    import sys
+
+    assert shutil.which("cwebp") is not None, "cwebp executable is required"
+
+    gif = tmp_path / "one.gif"
+    out_webp = tmp_path / "one.webp"
+    Image.new("RGB", (1200, 600), "white").save(gif)
+
+    svg = tmp_path / "logo.svg"
+    svg_out = tmp_path / "logo.webp"
+    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')
+
+    payload = json.dumps(
+        [
+            {"source": str(gif), "target": str(out_webp)},
+            {"source": str(svg), "target": str(svg_out)},
+        ],
+    )
+    proc = subprocess.run(
+        [sys.executable, "scripts/build/optimize_artwork.py", "--batch"],
+        input=payload,
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    assert json.loads(proc.stdout) == [0, 2]
+    assert out_webp.exists()
+    assert not svg_out.exists()

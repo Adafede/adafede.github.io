@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from scripts.build import paths
@@ -51,6 +52,20 @@ def convert_span_attributes(body: str) -> str:
     return SPAN_ATTRS_RE.sub(replace, body)
 
 
+def transform_outside_fences(text: str, transform: Callable[[str], str]) -> str:
+    """Apply `transform` to `text` while leaving fenced Markdown code blocks untouched."""
+    fences: list[str] = []
+
+    def _stash(match: re.Match[str]) -> str:
+        fences.append(match.group(0))
+        return f"\x00FENCE_{len(fences) - 1}\x00"
+
+    updated = transform(FENCED_BLOCK_RE.sub(_stash, text))
+    for idx, fence in enumerate(fences):
+        updated = updated.replace(f"\x00FENCE_{idx}\x00", fence)
+    return updated
+
+
 def convert_body(body: str) -> str:
     """Rewrite Quarto/Pandoc-isms into plain Markdown."""
 
@@ -65,21 +80,14 @@ def convert_body(body: str) -> str:
         flags=re.MULTILINE | re.DOTALL,
     )
 
-    fences: list[str] = []
+    def _rewrite(chunk: str) -> str:
+        chunk = QUARTO_OPTION_RE.sub("", chunk)
+        chunk = REFS_DIV_RE.sub("\n", chunk)
+        chunk = NUMBERED_HEADING_RE.sub("## References", chunk)
+        chunk = convert_span_attributes(chunk)
+        return absolutise_images(chunk)
 
-    def _stash_fence(match: re.Match[str]) -> str:
-        fences.append(match.group(0))
-        return f"\x00FENCE_{len(fences) - 1}\x00"
-
-    body = FENCED_BLOCK_RE.sub(_stash_fence, body)
-    body = QUARTO_OPTION_RE.sub("", body)
-    body = REFS_DIV_RE.sub("\n", body)
-    body = NUMBERED_HEADING_RE.sub("## References", body)
-    body = convert_span_attributes(body)
-    body = absolutise_images(body)
-    for idx, fence in enumerate(fences):
-        body = body.replace(f"\x00FENCE_{idx}\x00", fence)
-    return body.strip() + "\n"
+    return transform_outside_fences(body, _rewrite).strip() + "\n"
 
 
 def write(target: Path, frontmatter: Metadata, body: str) -> None:

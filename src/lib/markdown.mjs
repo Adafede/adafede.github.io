@@ -1,5 +1,4 @@
-import { htmlText as extractHtmlText } from "./html.mjs";
-import { escapeHtml } from "./bib.mjs";
+import { escapeHtml, htmlText as extractHtmlText } from "./html.mjs";
 import { truncateAtWord } from "./frontmatter.mjs";
 
 export const SITE_HOST = "adafede.github.io";
@@ -25,15 +24,15 @@ const PANEL_OPEN_RE = /^:{3,}(?:\s+\{[^}]*\})?\s*$/;
 const PANEL_CLOSE_RE = /^:{3,}\s*$/;
 
 /**
- * Coerce a frontmatter date string or Date instance to a Date.
+ * Parse a frontmatter date string or Date instance deterministically in UTC.
  *
- * Partial `YYYY-MM` dates become the first UTC day of that month; bare
- * `YYYY-MM-DD` dates pin to UTC midnight. Empty values default to now, while
- * unparsable strings return an invalid `Date` for callers to guard explicitly.
+ * `YYYY-MM` pins to the first UTC day of that month; `YYYY-MM-DD` pins to UTC
+ * midnight. Empty, null, undefined, or unparsable inputs return an invalid `Date`.
  */
 export function toDate(value) {
   if (value instanceof Date) return value;
-  const text = String(value ?? "").trim() || new Date().toISOString();
+  const text = String(value ?? "").trim();
+  if (!text) return new Date(Number.NaN);
   if (/^\d{4}-\d{2}$/.test(text)) return new Date(`${text}-01T00:00:00Z`);
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new Date(`${text}T00:00:00Z`);
   return new Date(text);
@@ -116,6 +115,74 @@ function resolvePanelLang(label) {
   return PANEL_LANGS[lower] ?? "";
 }
 
+function findPanelCloseLine(state, startLine, endLine) {
+  let depth = 1;
+  for (let lineNo = startLine + 1; lineNo < endLine; lineNo++) {
+    const from = state.bMarks[lineNo] + state.tShift[lineNo];
+    const line = state.src.slice(from, state.eMarks[lineNo]).trim();
+    if (PANEL_CLOSE_RE.test(line)) {
+      depth--;
+      if (depth === 0) return lineNo;
+    } else if (PANEL_OPEN_RE.test(line)) {
+      depth++;
+    }
+  }
+  return -1;
+}
+
+function parseTabsetPanels(lines) {
+  const panels = [];
+  let current = null;
+  for (const line of lines) {
+    const heading = /^\s*###\s+(.+?)\s*$/.exec(line);
+    if (heading) {
+      current = { label: heading[1].trim(), lines: [] };
+      panels.push(current);
+    } else if (current) {
+      current.lines.push(line);
+    }
+  }
+  return panels;
+}
+
+function slugifyPanel(label) {
+  return (
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "panel"
+  );
+}
+
+function renderTabsetHtml(panels, startLine, renderMarkdown) {
+  const html = [
+    '<div class="tabset">',
+    '<fieldset class="tabset__tabs">',
+    '<legend class="tabset__legend">Language</legend>',
+  ];
+  for (const [index, panel] of panels.entries()) {
+    const id = `tabset-${startLine}-${index + 1}-${slugifyPanel(panel.label)}`;
+    const lang = resolvePanelLang(panel.label);
+    const langAttr = lang ? ` lang="${escapeHtml(lang)}"` : "";
+    html.push(
+      `<input class="tabset__radio tabset__radio--${index + 1}" type="radio" name="tabset-${startLine}" id="${id}"${index === 0 ? " checked" : ""}>`,
+      `<label class="tabset__tab tabset__tab--${index + 1}" for="${id}"${langAttr}>${escapeHtml(panel.label)}</label>`,
+    );
+  }
+  html.push("</fieldset>", '<div class="tabset__panels">');
+  for (const [index, panel] of panels.entries()) {
+    const lang = resolvePanelLang(panel.label);
+    const langAttr = lang ? ` lang="${escapeHtml(lang)}"` : "";
+    html.push(
+      `<section class="tabset__panel tabset__panel--${index + 1}"${langAttr}>`,
+      renderMarkdown(panel.lines.join("\n")),
+      "</section>",
+    );
+  }
+  html.push("</div>", "</div>");
+  return html.join("\n");
+}
+
 /**
  * Convert Quarto `::: {.panel-tabset}` blocks into script-free radio tabs,
  * tracking nested fenced `:::` depth so nested blocks do not close the tabset early.
@@ -126,88 +193,26 @@ export function installPanelTabset(md) {
     "panel_tabset",
     (state, startLine, endLine, silent) => {
       const start = state.bMarks[startLine] + state.tShift[startLine];
-      const max = state.eMarks[startLine];
-      if (state.src.slice(start, max).trim() !== "::: {.panel-tabset}") {
+      if (state.src.slice(start, state.eMarks[startLine]).trim() !== "::: {.panel-tabset}") {
         return false;
       }
       if (silent) return true;
 
-      let nextLine = startLine;
-      let depth = 1;
-      let closed = false;
-      while (nextLine + 1 < endLine) {
-        nextLine++;
-        const from = state.bMarks[nextLine] + state.tShift[nextLine];
-        const to = state.eMarks[nextLine];
-        const line = state.src.slice(from, to).trim();
-        if (PANEL_CLOSE_RE.test(line)) {
-          depth--;
-          if (depth === 0) {
-            closed = true;
-            break;
-          }
-        } else if (PANEL_OPEN_RE.test(line)) {
-          depth++;
-        }
-      }
-      if (!closed) return false;
+      const closeLine = findPanelCloseLine(state, startLine, endLine);
+      if (closeLine === -1) return false;
 
       const lines = [];
-      for (let i = startLine + 1; i < nextLine; i++) {
+      for (let i = startLine + 1; i < closeLine; i++) {
         lines.push(state.src.slice(state.bMarks[i], state.eMarks[i]));
       }
-
-      const panels = [];
-      let current = null;
-      for (const line of lines) {
-        const heading = /^\s*###\s+(.+?)\s*$/.exec(line);
-        if (heading) {
-          current = { label: heading[1].trim(), lines: [] };
-          panels.push(current);
-        } else if (current) {
-          current.lines.push(line);
-        }
-      }
+      const panels = parseTabsetPanels(lines);
       if (panels.length === 0) return false;
 
-      const slug = (label) =>
-        label
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "") || "panel";
-
-      const html = [];
-      html.push('<div class="tabset">');
-      html.push('<fieldset class="tabset__tabs">');
-      html.push('<legend class="tabset__legend">Language</legend>');
-      panels.forEach((panel, index) => {
-        const id = `tabset-${startLine}-${index + 1}-${slug(panel.label)}`;
-        const lang = resolvePanelLang(panel.label);
-        const langAttr = lang ? ` lang="${escapeHtml(lang)}"` : "";
-        html.push(
-          `<input class="tabset__radio tabset__radio--${index + 1}" type="radio" name="tabset-${startLine}" id="${id}"${index === 0 ? " checked" : ""}>`,
-        );
-        html.push(
-          `<label class="tabset__tab tabset__tab--${index + 1}" for="${id}"${langAttr}>${escapeHtml(panel.label)}</label>`,
-        );
-      });
-      html.push("</fieldset>");
-      html.push('<div class="tabset__panels">');
-      for (const [index, panel] of panels.entries()) {
-        const lang = resolvePanelLang(panel.label);
-        const langAttr = lang ? ` lang="${escapeHtml(lang)}"` : "";
-        html.push(
-          `<section class="tabset__panel tabset__panel--${index + 1}"${langAttr}>`,
-        );
-        html.push(md.render(panel.lines.join("\n"), state.env));
-        html.push("</section>");
-      }
-      html.push("</div>");
-      html.push("</div>");
-
-      state.line = nextLine + 1;
+      state.line = closeLine + 1;
       const token = state.push("html_block", "", 0);
-      token.content = html.join("\n");
+      token.content = renderTabsetHtml(panels, startLine, (src) =>
+        md.render(src, state.env),
+      );
       token.block = true;
       return true;
     },

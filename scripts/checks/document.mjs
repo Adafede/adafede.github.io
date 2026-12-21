@@ -46,66 +46,10 @@ if (isMain && !process.argv.slice(2).length) {
 /** The redirect stubs are deliberately minimal documents. */
 const isStub = (html) => /http-equiv=["']refresh["']/i.test(html);
 
-export function checkDocument(html) {
-  const problems = [];
-  const doc = removeComments(removeScriptAndStyle(html));
-
+function checkHeadAndLang(doc, problems) {
   const htmlTag = doc.match(/<html\b[^>]*>/i)?.[0] ?? "";
   const lang = parseTagAttrs(htmlTag).get("lang") ?? null;
   if (!lang || !lang.trim()) problems.push("no lang on <html>");
-
-  // Every PDF link has to say it is a PDF so screen readers can tell the format
-  // before following the link.
-  for (const m of doc.matchAll(
-    /<a\b([^>]*?)\bhref="[^"]*\.pdf(?:#[^"]*)?"([^>]*)>([\s\S]*?)<\/a>/gi,
-  )) {
-    const label = htmlText(m[3], { separateTags: true });
-    if (!/\bpdf\b/i.test(label)) {
-      problems.push(
-        `PDF link whose text does not say PDF: "${label || "(empty)"}"`,
-      );
-    }
-  }
-
-  const hasSkipLink = [...doc.matchAll(/<a\b([^>]*)>/gi)].some((m) =>
-    /\bskip-link\b/.test(parseTagAttrs(m[0]).get("class") ?? ""),
-  );
-  if (!hasSkipLink) problems.push("no skip link");
-
-  const mainMatch = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(doc);
-  if (!mainMatch) problems.push("no <main> landmark");
-
-  const main = mainMatch ? mainMatch[1] : "";
-
-  const docTitle = doc.match(/<title>([\s\S]*?)<\/title>/i);
-  const h1 = main.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
-  if (docTitle && h1) {
-    const norm = (value) =>
-      htmlText(value)
-        .replace(/\s+—\s+[^—]+$/, "")
-        .replace(/[\s\u00a0]+/g, " ")
-        .trim()
-        .toLowerCase();
-    if (norm(h1[1]) === norm(docTitle[1])) {
-      problems.push(`<h1> "${norm(h1[1])}" repeats the <title>`);
-    }
-  }
-  const headings = [...main.matchAll(/<h([1-6])[\s>]/gi)].map((m) =>
-    Number(m[1]),
-  );
-
-  const h1s = headings.filter((level) => level === 1).length;
-  if (h1s === 0) problems.push("no <h1> in <main>");
-  if (h1s > 1) problems.push(`${h1s} <h1> elements in <main> (expected 1)`);
-
-  let previous = 0;
-  for (const level of headings) {
-    if (previous && level > previous + 1) {
-      problems.push(`heading level jumps from h${previous} to h${level}`);
-      break;
-    }
-    previous = level;
-  }
 
   const metas = [...doc.matchAll(/<meta\b[^>]*>/gi)].map((m) => parseTagAttrs(m[0]));
   const links = [...doc.matchAll(/<link\b[^>]*>/gi)].map((m) => parseTagAttrs(m[0]));
@@ -128,12 +72,38 @@ export function checkDocument(html) {
       Boolean((attrs.get("content") ?? "").trim()),
   );
   if (!hasDescription) problems.push("no meta description");
+}
 
-  // Escaped twice: the first pass turns `<`, the second turns `&`.
-  for (const m of doc.matchAll(/&amp;(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi)) {
-    problems.push(`double-escaped text: ${m[0]}`);
+function checkHeadings(doc, main, problems) {
+  const docTitle = doc.match(/<title>([\s\S]*?)<\/title>/i);
+  const h1 = main.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i);
+  if (docTitle && h1) {
+    const norm = (value) =>
+      htmlText(value)
+        .replace(/\s+—\s+[^—]+$/, "")
+        .replace(/[\s\u00a0]+/g, " ")
+        .trim()
+        .toLowerCase();
+    if (norm(h1[1]) === norm(docTitle[1])) {
+      problems.push(`<h1> "${norm(h1[1])}" repeats the <title>`);
+    }
   }
+  const headings = [...main.matchAll(/<h([1-6])[\s>]/gi)].map((m) => Number(m[1]));
+  const h1s = headings.filter((level) => level === 1).length;
+  if (h1s === 0) problems.push("no <h1> in <main>");
+  if (h1s > 1) problems.push(`${h1s} <h1> elements in <main> (expected 1)`);
 
+  let previous = 0;
+  for (const level of headings) {
+    if (previous && level > previous + 1) {
+      problems.push(`heading level jumps from h${previous} to h${level}`);
+      break;
+    }
+    previous = level;
+  }
+}
+
+function checkImages(doc, problems) {
   for (const img of doc.matchAll(/<img\b[^>]*>/gi)) {
     const tag = img[0];
     const attrs = parseTagAttrs(tag);
@@ -146,7 +116,9 @@ export function checkDocument(html) {
       problems.push(`<img> without alt: ${tag.slice(0, 80)}`);
     }
   }
+}
 
+function checkLedes(main, problems) {
   for (const lede of main.matchAll(
     /<p\b[^>]*class="[^"]*\bpage-header__lede\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi,
   )) {
@@ -157,21 +129,27 @@ export function checkDocument(html) {
       );
     }
   }
+}
 
+function checkLinks(doc, problems) {
+  let hasSkipLink = false;
   let prevHref = null;
   let prevEnd = -1;
   const destinationsByName = new Map();
+
   for (const link of doc.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
     const attrs = parseTagAttrs(`<a${link[1]}>`);
     const href = attrs.get("href") ?? null;
+    if (/\bskip-link\b/.test(attrs.get("class") ?? "")) hasSkipLink = true;
 
-    // Links out of the accessibility tree (the expertise chart's circles) have
-    // no name to compare.
+    const label = htmlText(link[2], { separateTags: true });
+    if (href && /\.pdf(?:#[^"]*)?$/i.test(href) && !/\bpdf\b/i.test(label)) {
+      problems.push(`PDF link whose text does not say PDF: "${label || "(empty)"}"`);
+    }
+
     const hidden =
       attrs.get("aria-hidden") === "true" || attrs.get("tabindex") === "-1";
-    const name = (
-      attrs.get("aria-label") || htmlText(link[2])
-    )
+    const name = (attrs.get("aria-label") || htmlText(link[2]))
       .replace(/\s+/g, " ")
       .trim()
       .toLowerCase();
@@ -179,6 +157,7 @@ export function checkDocument(html) {
       if (!destinationsByName.has(name)) destinationsByName.set(name, new Set());
       destinationsByName.get(name).add(href);
     }
+
     if (href === null) problems.push("anchor without href");
     else if (href === "") problems.push("empty href");
 
@@ -198,7 +177,6 @@ export function checkDocument(html) {
     prevHref = href;
     prevEnd = link.index + link[0].length;
 
-    const label = htmlText(link[2], { separateTags: true });
     if (!label && !(attrs.get("aria-label") ?? "").trim()) {
       problems.push(`empty link text for href="${href ?? ""}"`);
     } else if (/^(?:visit|click here|read more|more|link)$/i.test(label)) {
@@ -206,6 +184,7 @@ export function checkDocument(html) {
     }
   }
 
+  if (!hasSkipLink) problems.push("no skip link");
   for (const [name, hrefs] of destinationsByName) {
     if (hrefs.size > 1) {
       problems.push(
@@ -213,13 +192,35 @@ export function checkDocument(html) {
       );
     }
   }
+}
 
+function checkIframes(doc, problems) {
   for (const frame of doc.matchAll(/<iframe\b[^>]*>/gi)) {
     const attrs = parseTagAttrs(frame[0]);
     if (!(attrs.get("title") ?? "").trim()) problems.push("<iframe> without title");
     if (!attrs.has("sandbox")) problems.push("<iframe> without sandbox");
   }
+}
 
+/** Validate document-level structure, accessibility, and escaping invariants on one HTML page. */
+export function checkDocument(html) {
+  const problems = [];
+  const doc = removeComments(removeScriptAndStyle(html));
+
+  checkHeadAndLang(doc, problems);
+  const mainMatch = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(doc);
+  if (!mainMatch) problems.push("no <main> landmark");
+  const main = mainMatch ? mainMatch[1] : "";
+
+  checkHeadings(doc, main, problems);
+  // Escaped twice: the first pass turns `<`, the second turns `&`.
+  for (const m of doc.matchAll(/&amp;(?:lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi)) {
+    problems.push(`double-escaped text: ${m[0]}`);
+  }
+  checkImages(doc, problems);
+  checkLedes(main, problems);
+  checkLinks(doc, problems);
+  checkIframes(doc, problems);
   return problems;
 }
 

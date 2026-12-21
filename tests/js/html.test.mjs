@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   elementText,
+  escapeHtml,
   firstElement,
   htmlText,
   parseTagAttrs,
   removeComments,
   removeScriptAndStyle,
+  resolveBuiltFile,
 } from "../../src/lib/html.mjs";
 
 test("extracts text without exposing executable or style contents", () => {
@@ -67,4 +72,24 @@ test("parseTagAttrs handles quoted, unquoted, boolean, entities, and quoted attr
   assert.equal(attrs.get("data-flag"), "");
   assert.equal(attrs.has("sandbox"), true);
   assert.equal(attrs.get("alt"), "real");
+});
+
+test("escapeHtml escapes HTML specials", () => {
+  assert.equal(
+    escapeHtml(`<a href="x" title='y'>&</a>`),
+    "&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;",
+  );
+});
+
+test("resolveBuiltFile maps URL pathnames and rejects malformed escapes", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "resolve-built-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "dir"), { recursive: true });
+  writeFileSync(join(root, "dir", "index.html"), "");
+
+  assert.equal(resolveBuiltFile(root, "/")?.target, "/index.html");
+  assert.equal(resolveBuiltFile(root, "/dir/")?.target, "/dir/index.html");
+  assert.equal(resolveBuiltFile(root, "/dir")?.target, "/dir/index.html");
+  assert.equal(resolveBuiltFile(root, "/missing")?.target, "/missing.html");
+  assert.equal(resolveBuiltFile(root, "/bad%zz"), null);
 });

@@ -99,7 +99,9 @@ export function registerFilters(eleventyConfig, state) {
   eleventyConfig.addFilter("sliceYears", (items) =>
     [
       ...new Set(
-        (items ?? []).map((i) => toDate(i.data?.date ?? i).getUTCFullYear()),
+        (items ?? [])
+          .map((i) => toDate(i.data?.date ?? i).getUTCFullYear())
+          .filter((y) => !Number.isNaN(y)),
       ),
     ].sort((a, b) => b - a),
   );

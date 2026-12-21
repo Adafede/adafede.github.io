@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 
 from scripts.build import paths
+from scripts.build.content.markdown import transform_outside_fences
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,6 @@ MAX_DIMENSION = 1400
 IMAGE_RE = re.compile(
     r"!\[(?P<alt>[^\]]*)\]\(/images/screenshots/(?P<name>[^)]+)\.png\)",
 )
-FENCED_BLOCK_RE = re.compile(r"^```[^\n]*\n.*?^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
 
 def dimensions(path: Path) -> str | None:
@@ -50,22 +50,11 @@ def dimensions(path: Path) -> str | None:
     return f"{width}x{height}" if width and height else None
 
 
-def main() -> int:
-    """Convert post screenshots to WebP and inject explicit dimensions."""
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if not SOURCE_DIR.exists():
-        return 0
-
-    converter = shutil.which("cwebp")
-    if converter:
-        TARGET_DIR.mkdir(parents=True, exist_ok=True)
-    else:
-        logger.info(
-            "  ! cwebp not installed; keeping PNG files with intrinsic dimensions",
-        )
-
+def _convert_screenshots(
+    converter: str | None,
+) -> dict[str, tuple[str, str | None]]:
+    """Convert PNG screenshots to WebP when `cwebp` is available, returning `{stem: (ext, WxH)}`."""
     rendered: dict[str, tuple[str, str | None]] = {}
-
     for source in sorted(SOURCE_DIR.glob("*.png")):
         stem = source.stem
         size = dimensions(source)
@@ -99,45 +88,58 @@ def main() -> int:
             rendered[stem] = ("webp", f"{out_w}x{out_h}")
         else:
             rendered[stem] = ("png", size)
+    return rendered
 
-    if BLOG_DIR.exists():
-        for post in sorted(BLOG_DIR.glob("*.md")):
-            text = post.read_text(encoding="utf-8")
-            fences: list[str] = []
 
-            def _stash(
-                match: re.Match[str],
-                bucket: list[str] = fences,
-            ) -> str:
-                bucket.append(match.group(0))
-                return f"\x00FENCE_{len(bucket) - 1}\x00"
+def _rewrite_post_images(
+    rendered: dict[str, tuple[str, str | None]],
+    converter: str | None,
+) -> None:
+    """Rewrite screenshot Markdown links outside fenced code blocks to sized `<img>` tags."""
+    if not BLOG_DIR.exists():
+        return
 
-            def replace(match: re.Match[str]) -> str:
-                stem = match.group("name")
-                extension, dims = rendered.get(stem, ("png", None))
-                src = f"/images/screenshots/{stem}.{extension}"
-                alt = match.group("alt")
-                if not dims:
-                    return f"![{alt}]({src})"
-                width, height = dims.split("x")
-                src_attr = html.escape(src, quote=True)
-                alt_attr = html.escape(alt, quote=True)
-                return (
-                    f'<img src="{src_attr}" alt="{alt_attr}" '
-                    f'width="{width}" height="{height}" loading="lazy" decoding="async">'
-                )
+    def _replace(match: re.Match[str]) -> str:
+        stem = match.group("name")
+        extension, dims = rendered.get(stem, ("png", None))
+        src = f"/images/screenshots/{stem}.{extension}"
+        alt = match.group("alt")
+        if not dims:
+            return f"![{alt}]({src})"
+        width, height = dims.split("x")
+        return (
+            f'<img src="{html.escape(src, quote=True)}" alt="{html.escape(alt, quote=True)}" '
+            f'width="{width}" height="{height}" loading="lazy" decoding="async">'
+        )
 
-            stashed = FENCED_BLOCK_RE.sub(_stash, text)
-            updated = IMAGE_RE.sub(replace, stashed)
-            for idx, fence in enumerate(fences):
-                updated = updated.replace(f"\x00FENCE_{idx}\x00", fence)
-            if updated != text:
-                post.write_text(updated, encoding="utf-8")
-                logger.info(
-                    "    %s: %s with dimensions",
-                    post.relative_to(PROJECT_ROOT),
-                    "optimized to WebP" if converter else "kept as PNG",
-                )
+    for post in sorted(BLOG_DIR.glob("*.md")):
+        text = post.read_text(encoding="utf-8")
+        updated = transform_outside_fences(text, lambda s: IMAGE_RE.sub(_replace, s))
+        if updated != text:
+            post.write_text(updated, encoding="utf-8")
+            logger.info(
+                "    %s: %s with dimensions",
+                post.relative_to(PROJECT_ROOT),
+                "optimized to WebP" if converter else "kept as PNG",
+            )
+
+
+def main() -> int:
+    """Convert post screenshots to WebP and inject explicit dimensions."""
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if not SOURCE_DIR.exists():
+        return 0
+
+    converter = shutil.which("cwebp")
+    if converter:
+        TARGET_DIR.mkdir(parents=True, exist_ok=True)
+    else:
+        logger.info(
+            "  ! cwebp not installed; keeping PNG files with intrinsic dimensions",
+        )
+
+    rendered = _convert_screenshots(converter)
+    _rewrite_post_images(rendered, converter)
 
     if converter:
         total = sum(

@@ -7,17 +7,16 @@
  * Run: node scripts/checks/rdfa.mjs dist
  */
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { siteHtmlFiles, removeComments, removeScriptAndStyle } from "../../src/lib/html.mjs";
+import {
+  removeComments,
+  removeScriptAndStyle,
+  siteHtmlFiles,
+} from "../../src/lib/html.mjs";
 import { extractCuries } from "../../src/lib/prefixes.mjs";
 
-const roots = process.argv.slice(2);
-if (!roots.length) {
-  console.error("usage: rdfa.mjs <dir> [dir...]");
-  process.exit(2);
-}
-
-/** Attributes whose value may contain prefixed terms. */
 const RDFA_ATTRS = [
   "about",
   "resource",
@@ -35,7 +34,6 @@ const ATTR_RES = Object.fromEntries(
   ]),
 );
 
-/** Expected local-part syntax for registry prefixes whose IDs have a fixed grammar. */
 const LOCAL_PATTERNS = {
   wd: /^[QPML]\d+$/,
   wdt: /^P\d+$/,
@@ -50,29 +48,23 @@ const LOCAL_PATTERNS = {
 
 const TAG_RE = /<(?:"[^"]*"|'[^']*'|[^>"'])+>/g;
 
-let totalProblems = 0;
-
-for (const rawRoot of roots) {
+/** Check RDFa prefix declarations and CURIE syntax for all HTML pages under `rawRoot`. */
+export function checkRdfa(rawRoot) {
   const root = rawRoot.replace(/\/+$/, "");
   const pages = siteHtmlFiles(root);
   const problems = [];
 
   for (const page of pages) {
-    const rawHtml = readFileSync(page, "utf-8");
-    const html = removeComments(removeScriptAndStyle(rawHtml));
+    const html = removeComments(removeScriptAndStyle(readFileSync(page, "utf-8")));
     const name = page.slice(root.length) || "/";
 
     const declared = new Set();
     for (const m of html.matchAll(/prefix="([^"]*)"/gi)) {
-      for (const pair of m[1].matchAll(/([\w-]+):\s*(\S+)/g)) {
-        declared.add(pair[1]);
-      }
+      for (const pair of m[1].matchAll(/([\w-]+):\s*(\S+)/g)) declared.add(pair[1]);
     }
 
-    // Strip <head> before scanning elements so Open Graph / Twitter <meta> tags
-    // are not mistaken for body RDFa, while body <meta>/<link> RDFa elements ARE validated.
+    // Strip <head> so Open Graph / Twitter <meta> tags are ignored while body RDFa is checked.
     const bodyScope = html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "");
-
     for (const m of bodyScope.matchAll(TAG_RE)) {
       const tag = m[0];
       for (const attr of RDFA_ATTRS) {
@@ -98,15 +90,26 @@ for (const rawRoot of roots) {
     }
   }
 
-  const uniqueProblems = [...new Set(problems)];
-  totalProblems += uniqueProblems.length;
-  console.log(
-    `${rawRoot}: ${pages.length} pages, ${uniqueProblems.length} RDFa problem(s)`,
-  );
-  for (const problem of uniqueProblems.slice(0, 20))
-    console.log(`  ${problem}`);
-  if (uniqueProblems.length > 20)
-    console.log(`  ... and ${uniqueProblems.length - 20} more`);
+  return { pages: pages.length, problems: [...new Set(problems)] };
 }
 
-process.exit(totalProblems ? 1 : 0);
+const isMain =
+  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const roots = process.argv.slice(2);
+  if (!roots.length) {
+    console.error("usage: rdfa.mjs <dir> [dir...]");
+    process.exit(2);
+  }
+
+  let totalProblems = 0;
+  for (const rawRoot of roots) {
+    const { pages, problems } = checkRdfa(rawRoot);
+    totalProblems += problems.length;
+    console.log(`${rawRoot}: ${pages} pages, ${problems.length} RDFa problem(s)`);
+    for (const problem of problems.slice(0, 20)) console.log(`  ${problem}`);
+    if (problems.length > 20) console.log(`  ... and ${problems.length - 20} more`);
+  }
+  process.exit(totalProblems ? 1 : 0);
+}

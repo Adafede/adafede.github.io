@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 import urllib.error
 import urllib.parse
@@ -47,18 +48,7 @@ LIMIT = 18
 SCALE_POWER = 2.0
 ENCLOSURE_R = 300
 
-# Separation between neighbouring circles, in viewBox units.
-#
-# circlify packs circles tangent to each other: touching, not overlapping. An
-# outline drawn on that boundary is centered on it, so each circle's stroke
-# extends half its width outward and the two strokes collide across the join.
-# That is what makes a packing look like it has overlapping circles — the fills
-# never overlap, the borders do.
-#
-# So the separation is drawn as a gap in the page background instead of a line
-# on the boundary: every circle is shrunk by half the gap, leaving half a gap
-# either side of it. The circles then cannot touch however the packing comes
-# out, and there is nothing for a stroke to collide with.
+# Shrink each tangent circle by GAP/2 (viewBox units) so strokes never collide.
 GAP = 3.0
 
 PREFIXES = """\
@@ -159,11 +149,7 @@ def font_size(lines: list[str], radius: float) -> int:
     return max(7, min(26, int(min(by_height, by_width))))
 
 
-# The two label inks. Every circle gets whichever of these reads better against
-# its own fill. Pure black, not a near-black: with black and white the better
-# of the two is at least ~4.58:1 against any colour (WCAG AA at every size).
-# #0f172a left the worst circle at 4.35:1. The CSS default fill on
-# .expertise__pack must match INK_DARK.
+# CSS default fill on .expertise__pack must match INK_DARK.
 INK_DARK = "#000000"
 INK_LIGHT = "#ffffff"
 _INK_DARK_RGBA = mcolors.to_rgba(INK_DARK)
@@ -171,75 +157,125 @@ _INK_LIGHT_RGBA = mcolors.to_rgba(INK_LIGHT)
 
 
 def _channel_luminance(value: float) -> float:
-    """One sRGB channel, linearised as WCAG 2.x relative luminance requires."""
+    """Linearise one sRGB channel in `[0, 1]` per WCAG 2.1 / IEC 61966-2-1."""
+    if not math.isfinite(value) or value < 0.0 or value > 1.0:
+        raise ValueError(f"sRGB channel out of [0, 1]: {value!r}")
     return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
 
 
 def relative_luminance(rgba: Sequence[float]) -> float:
-    """WCAG relative luminance of an RGB or RGBA colour.
-
-    The channels have to be linearised before they are weighted. A plain
-    weighted sum of the gamma-encoded values is a luma approximation — the one
-    used for NTSC video — and it puts the point where black stops reading better
-    than white in the wrong place, by enough to pick the wrong ink for the
-    mid-tones this colormap spends most of its range in.
-    """
+    """WCAG 2.1 relative luminance for RGB/RGBA channels in `[0, 1]`."""
     red, green, blue = (_channel_luminance(c) for c in rgba[:3])
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue
 
 
 def contrast_ratio(first: Sequence[float], second: Sequence[float]) -> float:
-    """WCAG contrast ratio between two colours, from 1 to 21."""
+    """WCAG 2.1 contrast ratio between two colours, in `[1, 21]`."""
     a, b = relative_luminance(first), relative_luminance(second)
     return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 
 
 def ink_for(rgba: Sequence[float]) -> str:
-    """The label ink that reads better against *rgba*.
-
-    Comparing the two ratios rather than testing luminance against a threshold:
-    the midpoint where black and white are equally legible is not 0.5, so any
-    fixed cut-off is wrong by some amount, and the amount shows up as a label
-    that is measurably harder to read.
-    """
+    """Return `INK_DARK` or `INK_LIGHT`, whichever has higher WCAG contrast against `rgba`."""
     dark = contrast_ratio(rgba, _INK_DARK_RGBA)
     light = contrast_ratio(rgba, _INK_LIGHT_RGBA)
     return INK_DARK if dark >= light else INK_LIGHT
 
 
-def render(data: dict[str, Any]) -> str:
-    """Render the SVG circle-packing diagram and accessible topic list."""
-    topics = data["topics"]
-    items = [
-        {"id": qid, "datum": float(score) ** SCALE_POWER} for qid, _, score in topics
-    ]
-    meta = {qid: (label, score) for qid, label, score in topics}
+def pack_topics(topics: Sequence[Sequence[Any]]) -> list[Circle]:
+    """Pack `(qid, label, score)` entries into circles sized by `score ** SCALE_POWER`.
 
+    Raises `ValueError` if any score is non-finite or non-positive.
+    """
+    if not topics:
+        return []
+    items = []
+    for qid, _, raw_score in topics:
+        score = float(raw_score)
+        if not math.isfinite(score) or score <= 0.0:
+            raise ValueError(f"Topic {qid!r} has invalid score: {raw_score!r}")
+        items.append({"id": qid, "datum": score**SCALE_POWER})
     circles = _circlify_module.circlify(
         items,
         show_enclosure=False,
         target_enclosure=Circle(x=0, y=0, r=ENCLOSURE_R),
     )
-    circles.sort(key=lambda c: -c.r)  # big circles first: smaller ones nest on top
+    circles.sort(key=lambda c: -c.r)
+    return circles
 
-    center = ENCLOSURE_R
+
+def _render_circle_svg(
+    circle: Circle,
+    qid: str,
+    label: str,
+    score: Any,
+    rgba: Sequence[float],
+    center: float,
+) -> list[str]:
+    text = display_label(label)
+    cx, cy = center + circle.x, center + circle.y
+    r = max(1.0, circle.r - GAP / 2)
+    fill = mcolors.to_hex(rgba)
+    ink = ink_for(rgba)
+    lines = wrap(text, r)
+    size = font_size(lines, r)
+    leading = size * 1.18
+    top = cy - ((len(lines) - 1) * leading) / 2
+    fill_attr = "" if ink == INK_DARK else f' fill="{ink}"'
+
+    # tabindex="-1" keeps the aria-hidden decorative SVG out of the tab order.
+    parts = [
+        (
+            f'<a href="https://www.wikidata.org/wiki/{qid}" tabindex="-1">'
+            f"<title>{escape(text)} — score {score}</title>"
+        ),
+        f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}"/>',
+    ]
+    if len(lines) == 1:
+        parts.append(
+            f'<text x="{cx:.1f}" y="{top:.1f}" font-size="{size}"{fill_attr}>'
+            f"{escape(lines[0])}</text></a>",
+        )
+    else:
+        parts.append(f'<text font-size="{size}"{fill_attr}>')
+        parts.extend(
+            f'<tspan x="{cx:.1f}" y="{top + i * leading:.1f}">{escape(line)}</tspan>'
+            for i, line in enumerate(lines)
+        )
+        parts.append("</text></a>")
+    return parts
+
+
+def _render_topic_list(topics: Sequence[Sequence[Any]]) -> list[str]:
+    parts = ['<ol class="expertise__list">']
+    for qid, label, score in topics:
+        parts.append(
+            f'<li property="knowsAbout" typeof="Thing" resource="wd:{qid}">'
+            f'<a property="url sameAs" href="https://www.wikidata.org/wiki/{qid}">'
+            f'<span property="name">{escape(display_label(label))}</span></a>'
+            f'<span class="expertise__score">{score}</span></li>',
+        )
+    parts.append("</ol>")
+    return parts
+
+
+def render(data: dict[str, Any]) -> str:
+    """Render the decorative SVG circle-packing diagram and focusable topic list."""
+    topics = data["topics"]
+    meta = {qid: (label, score) for qid, label, score in topics}
+    circles = pack_topics(topics)
     cmap: mcolors.Colormap = cm.batlowK
+    denom = max(1, len(circles) - 1)
 
     parts = [
         '<div class="expertise">',
-        # Decorative: the list below carries every topic, score and link, so a
-        # screen reader gains nothing from an SVG of linked circles — and linked
-        # SVG text is exactly what axe and the contrast checker mismeasure.
         (
-            f'<svg class="expertise__pack" viewBox="0 0 {center * 2} {center * 2}" '
+            f'<svg class="expertise__pack" viewBox="0 0 {ENCLOSURE_R * 2} {ENCLOSURE_R * 2}" '
             'aria-hidden="true" focusable="false" '
             'xmlns="http://www.w3.org/2000/svg">'
         ),
     ]
-
     for index, circle in enumerate(circles):
-        # circlify puts the source item in `ex` as a dict in current versions
-        # and as a bare id string in older ones; accept either.
         ex = circle.ex
         qid = (
             ex
@@ -249,66 +285,10 @@ def render(data: dict[str, Any]) -> str:
         if not isinstance(qid, str) or qid not in meta:
             continue
         label, score = meta[qid]
-        text = display_label(label)
-        # Drawn radius: the packed radius less half the gap. Clamped so a
-        # circle too small to hold the separation still comes out positive.
-        cx, cy = center + circle.x, center + circle.y
-        r = max(1.0, circle.r - GAP / 2)
-
-        rgba = cmap(1 - index / max(1, len(circles) - 1))
-        fill = mcolors.to_hex(rgba)
-        ink = ink_for(rgba)
-
-        lines = wrap(text, r)
-        size = font_size(lines, r)
-        leading = size * 1.18
-        top = cy - ((len(lines) - 1) * leading) / 2
-
-        # tabindex="-1": the drawing is aria-hidden, and axe (correctly)
-        # refuses a hidden subtree that still holds tab stops. Taking the
-        # circles out of the tab order costs a keyboard user nothing, because
-        # every one of these topics is also a link in the list underneath —
-        # which is the accessible copy of this picture in any case.
-        parts.append(
-            f'<a href="https://www.wikidata.org/wiki/{qid}" '
-            f'tabindex="-1">'
-            f"<title>{escape(text)} — score {score}</title>",
-        )
-        parts.append(
-            # The outline color comes from CSS (--expertise-stroke) rather than
-            # being baked in here, because it has to change with the theme and
-            # the drawing is generated once for both.
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}"/>',
-        )
-        fill_attr = "" if ink == INK_DARK else f' fill="{ink}"'
-        if len(lines) == 1:
-            parts.append(
-                f'<text x="{cx:.1f}" y="{top:.1f}" font-size="{size}"{fill_attr}>'
-                f"{escape(lines[0])}</text></a>",
-            )
-        else:
-            parts.append(f'<text font-size="{size}"{fill_attr}>')
-            for i, line in enumerate(lines):
-                parts.append(
-                    f'<tspan x="{cx:.1f}" y="{top + i * leading:.1f}">{escape(line)}</tspan>',
-                )
-            parts.append("</text></a>")
-
+        rgba = cmap(1 - index / denom)
+        parts.extend(_render_circle_svg(circle, qid, label, score, rgba, ENCLOSURE_R))
     parts.append("</svg>")
-    # Not a visible column under the figure: the packing is the reading of it.
-    # Still in the document and still in the tab order, though, because the
-    # circles are aria-hidden and tabindex=-1 — this list is the only way a
-    # keyboard reaches these topics at all. It surfaces on focus, the way a
-    # skip link does.
-    parts.append('<ol class="expertise__list">')
-    for qid, label, score in topics:
-        parts.append(
-            f'<li property="knowsAbout" typeof="Thing" resource="wd:{qid}">'
-            f'<a property="url sameAs" href="https://www.wikidata.org/wiki/{qid}">'
-            f'<span property="name">{escape(display_label(label))}</span></a>'
-            f'<span class="expertise__score">{score}</span></li>',
-        )
-    parts.append("</ol>")
+    parts.extend(_render_topic_list(topics))
     parts.append("</div>")
     return "\n".join(parts)
 

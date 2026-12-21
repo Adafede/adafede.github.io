@@ -49,9 +49,7 @@ function readBraced(css, from) {
   return null;
 }
 
-/** Pull `--name: value;` out of the `:root` blocks, one per theme. */
-export function extractTokens(css) {
-  const cleaned = stripComments(css);
+function extractThemeBlocks(cleaned) {
   const lightTokens = {};
   const darkTokens = {};
 
@@ -64,7 +62,6 @@ export function extractTokens(css) {
     }
   }
 
-  // Top-level :root blocks outside any @media block define the light palette.
   let depth = 0;
   for (let i = 0; i < cleaned.length; i++) {
     if (cleaned[i] === "{") depth++;
@@ -85,37 +82,46 @@ export function extractTokens(css) {
   if (!darkTokens.bg) {
     throw new Error(`Could not locate dark :root palette block in ${SHEET}`);
   }
-
-  const blocks = {
-    light: lightTokens,
-    dark: { ...lightTokens, ...darkTokens },
-  };
-
-  const themes = { light: {}, dark: {} };
-  for (const theme of ["light", "dark"]) {
-    const source = blocks[theme];
-    for (const [name, raw] of Object.entries(source)) {
-      let value = raw;
-      for (let i = 0; i < 16; i++) {
-        const next = value.replace(
-          /var\(\s*--([\w-]+)(?:\s*,\s*([^)]+))?\)/g,
-          (whole, ref, fallback) => {
-            if (ref in source) return source[ref];
-            return fallback ? fallback.trim() : whole;
-          },
-        );
-        if (next === value) break;
-        value = next;
-      }
-      themes[theme][name] = value.trim();
-    }
-  }
-
-  return themes;
+  return { lightTokens, darkTokens };
 }
 
+function resolveThemeVars(source) {
+  const resolved = {};
+  for (const [name, raw] of Object.entries(source)) {
+    let value = raw;
+    for (let i = 0; i < 16; i++) {
+      const next = value.replace(
+        /var\(\s*--([\w-]+)(?:\s*,\s*([^)]+))?\)/g,
+        (whole, ref, fallback) => {
+          if (ref in source) return source[ref];
+          return fallback ? fallback.trim() : whole;
+        },
+      );
+      if (next === value) break;
+      value = next;
+    }
+    resolved[name] = value.trim();
+  }
+  return resolved;
+}
+
+/** Pull `--name: value;` out of the `:root` blocks, one per theme. */
+export function extractTokens(css) {
+  const { lightTokens, darkTokens } = extractThemeBlocks(stripComments(css));
+  return {
+    light: resolveThemeVars(lightTokens),
+    dark: resolveThemeVars({ ...lightTokens, ...darkTokens }),
+  };
+}
+
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 function hexToRgb(hex) {
-  let h = hex.trim().slice(1);
+  const trimmed = String(hex ?? "").trim();
+  if (!HEX_COLOR_RE.test(trimmed)) {
+    throw new RangeError(`Invalid hex color: ${hex}`);
+  }
+  let h = trimmed.slice(1);
   if (h.length === 3) h = [...h].map((c) => c + c).join("");
   const n = parseInt(h, 16);
   return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };

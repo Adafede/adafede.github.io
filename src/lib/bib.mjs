@@ -2,7 +2,10 @@
  * Minimal BibTeX reader, just enough to render author/year/title/venue/DOI
  * so the Eleventy build stays dependency-light.
  */
-import { decodeEntities } from "./html.mjs";
+import { decodeEntities, escapeHtml } from "./html.mjs";
+
+const FIELD_NAME_RE = /[A-Za-z_][\w-]*/y;
+const BARE_VALUE_RE = /(?:\d+|[A-Za-z][\w.-]*)/y;
 
 function isEscaped(text, index) {
   let backslashes = 0;
@@ -46,7 +49,8 @@ function parseFields(body) {
   const n = body.length;
   while (i < n) {
     while (i < n && /[\s,]/.test(body[i])) i++;
-    const nameMatch = /^[A-Za-z_][\w-]*/.exec(body.slice(i));
+    FIELD_NAME_RE.lastIndex = i;
+    const nameMatch = FIELD_NAME_RE.exec(body);
     if (!nameMatch) {
       i++;
       continue;
@@ -78,7 +82,8 @@ function parseFields(body) {
       if (i < n) i++;
       raw = body.slice(vStart, i);
     } else {
-      const bareMatch = /^(?:\d+|[A-Za-z][\w.-]*)/.exec(body.slice(i));
+      BARE_VALUE_RE.lastIndex = i;
+      const bareMatch = BARE_VALUE_RE.exec(body);
       if (!bareMatch) continue;
       raw = bareMatch[0];
       i += raw.length;
@@ -297,6 +302,7 @@ const MONTH_ABBREVIATIONS = {
  */
 /** "january" -> "January". */
 const capitalise = (word) => word[0].toUpperCase() + word.slice(1);
+export const MONTH_NAMES = MONTHS.map(capitalise);
 function monthName(raw) {
   const value = detex(raw);
   if (!value) return null;
@@ -351,57 +357,45 @@ const SMALL_TITLE_WORDS = new Set([
   "yet",
 ]);
 
-function titleCase(raw) {
-  const SMALL = SMALL_TITLE_WORDS;
-  const words = raw.split(/(\s+)/);
-  // CSL capitalize-first also applies after a colon: "QLever: A Query Engine".
-  // Indexed by word ordinal, not by position in `words` (which includes the
-  // whitespace tokens), so both sets have to be counted the same way.
-  const afterColon = new Set();
-  let seenColon = true;
-  let ordinal = 0;
-  for (const w of words) {
-    if (/^\s+$/.test(w)) continue;
-    if (seenColon) afterColon.add(ordinal);
-    seenColon = /[:?+!]$/.test(w);
-    ordinal++;
+function titleCaseWord(word, isFirst, isLast, afterColon) {
+  if (!isLast && !isFirst && !afterColon && SMALL_TITLE_WORDS.has(word.toLowerCase())) {
+    return word.toLowerCase();
   }
-  ordinal = 0;
-  const wordCount = words.filter((w) => !/^\s+$/.test(w)).length;
-  return words
-    .map((word) => {
-      if (/^\s+$/.test(word)) return word;
-      const index = ordinal++;
-      const isFirst = index === 0;
-      const isLast = index === wordCount - 1;
-      const force = afterColon.has(index);
-      if (!isLast && !isFirst && !force && SMALL.has(word.toLowerCase())) {
-        return word.toLowerCase();
-      }
-      // Hyphens join compound modifiers, and both halves are capitalised:
-      // "small-molecule" -> "Small-Molecule". A "+" or "/" join instead marks a
-      // new word that is not sentence-initial: "SPARQL+Text" -> "SPARQL+text".
-      const cap = (chunk) => chunk.replace(/^([a-z])/, (c) => c.toUpperCase());
-      return word
-        .split("-")
-        .map((part, i) =>
-          part
-            .split(/([+/])/)
-            .map((chunk, j) => {
-              if (j % 2 === 1) return chunk;
-              if (!chunk) return chunk;
-              if (/^[A-Z0-9]{2,}$/.test(chunk)) return chunk; // SPARQL, IUPAC
-              if (j > 0) return chunk.toLowerCase(); // "SPARQL+text"
-              // A small word after a hyphen stays lower case: "Blog-to-Blog".
-              if (i > 0 && SMALL.has(chunk.toLowerCase()))
-                return chunk.toLowerCase();
-              return cap(chunk);
-            })
-            .join(""),
-        )
-        .join("-");
-    })
-    .join("");
+  const cap = (chunk) => chunk.replace(/^([a-z])/, (c) => c.toUpperCase());
+  // Hyphens capitalize both halves (except small inner words); + / / keep the tail lowercase.
+  return word
+    .split("-")
+    .map((part, i) =>
+      part
+        .split(/([+/])/)
+        .map((chunk, j) => {
+          if (j % 2 === 1 || !chunk) return chunk;
+          if (/^[A-Z0-9]{2,}$/.test(chunk)) return chunk;
+          if (j > 0) return chunk.toLowerCase();
+          if (i > 0 && SMALL_TITLE_WORDS.has(chunk.toLowerCase())) {
+            return chunk.toLowerCase();
+          }
+          return cap(chunk);
+        })
+        .join(""),
+    )
+    .join("-");
+}
+
+function titleCase(raw) {
+  const tokens = raw.split(/(\s+)/);
+  const wordIndices = [];
+  for (let idx = 0; idx < tokens.length; idx++) {
+    if (tokens[idx] && !/^\s+$/.test(tokens[idx])) wordIndices.push(idx);
+  }
+  let afterColon = true;
+  for (let ord = 0; ord < wordIndices.length; ord++) {
+    const idx = wordIndices[ord];
+    const word = tokens[idx];
+    tokens[idx] = titleCaseWord(word, ord === 0, ord === wordIndices.length - 1, afterColon);
+    afterColon = /[:?+!]$/.test(word);
+  }
+  return tokens.join("");
 }
 /**
  * Normalise a page range and apply CSL page-range elision:
@@ -422,13 +416,6 @@ function pageRange(raw) {
       : match;
   });
 }
-export const escapeHtml = (value) =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 /**
  * The DOI a rendered reference links to, or null.
  *
@@ -445,13 +432,55 @@ export function referenceDoi(entryHtml) {
   return decodeEntities(match[1]);
 }
 
+function formatTitle(title, containerless, bare) {
+  if (!title) return "";
+  const punct = /[.?!]$/.test(title) ? "" : ".";
+  if (containerless) return `<em class="csl-title">${escapeHtml(title)}${punct}</em>`;
+  if (bare) return `${escapeHtml(title)}${punct}`;
+  return `“${escapeHtml(title)}${punct}”`;
+}
+
+function formatContainer(entry, { journal, volume, issue, month, booktitle, series, pages, publisher }, bare) {
+  if (journal) {
+    const head = `<em class="csl-journal">${escapeHtml(journal)}</em>`;
+    if (volume) {
+      const parenthetical = issue || month;
+      return parenthetical
+        ? [`${head} ${escapeHtml(volume)} (${escapeHtml(parenthetical)}).`]
+        : [`${head} ${escapeHtml(volume)}.`];
+    }
+    return [issue ? `${head} (${escapeHtml(issue)}).` : `${head}.`];
+  }
+  if (booktitle) {
+    const container = `<em class="csl-booktitle">${escapeHtml(booktitle)}</em>`;
+    if (entry.type === "inbook" || entry.type === "incollection") {
+      return publisher ? [`In ${container}.`, `${escapeHtml(publisher)}.`] : [`In ${container}.`];
+    }
+    const tail = [series, month, pageRange(pages)].filter(Boolean).join(", ");
+    if (tail) return [`${container},`, `${escapeHtml(tail)}.`];
+    if (publisher) return [`${container},`, `${escapeHtml(publisher)}.`];
+    return [`${container}.`];
+  }
+  if (month && !bare) return [`${escapeHtml(month)}.`];
+  if (publisher) return [`${escapeHtml(publisher)}.`];
+  return [];
+}
+
+function formatLocator(doi, url) {
+  if (doi) {
+    const safe = escapeHtml(doi);
+    return `<a href="https://doi.org/${safe}">https://doi.org/${safe}</a>.`;
+  }
+  if (url) {
+    const safe = escapeHtml(url);
+    return `<a href="${safe}">${safe}</a>.`;
+  }
+  return "";
+}
+
 /**
- * Render a reference following Springer Basic Brackets CSL style
- * author-year conventions calibrated against Quarto's pandoc-citeproc output.
- *
- * This is not a general CSL processor: it covers the fields these .bib files
- * actually use (author, year, title, journal/booktitle, volume, number, pages,
- * publisher, doi, url, month) and omits anything outside that set.
+ * Render a reference following Springer Basic Brackets CSL author-year
+ * conventions for the fields present in this repository's `.bib` files.
  */
 export function renderReference(entry, yearSuffix = "") {
   const f = (name) => detex(entry.fields[name] ?? "");
@@ -460,95 +489,34 @@ export function renderReference(entry, yearSuffix = "") {
   const title = titleCase(f("title"));
   const doi = f("doi");
   const url = f("url");
-  const journal = f("journal");
-  const volume = f("volume");
-  const issue = f("number") || f("issue");
-  const pages = f("pages");
-  const booktitle = f("booktitle");
-  const publisher = f("publisher");
-  const series = f("series");
-  const month = monthName(entry.fields.month ?? "");
-  // A containerless entry renders its title in the italic container slot.
-  const containerless = !journal && !booktitle && Boolean(publisher);
-  // @misc has neither container nor publisher: Quarto prints the title bare.
-  const bare = entry.type === "misc" && !journal && !booktitle && !publisher;
-  const titlePunct = title && /[.?!]$/.test(title) ? "" : ".";
-  const titleHtml = !title
-    ? ""
-    : containerless
-      ? `<em class="csl-title">${escapeHtml(title)}${titlePunct}</em>`
-      : bare
-        ? `${escapeHtml(title)}${titlePunct}`
-        : `“${escapeHtml(title)}${titlePunct}”`;
-  const pieces = [];
-  const add = (value) => {
-    if (value) pieces.push(value);
+  const fields = {
+    journal: f("journal"),
+    volume: f("volume"),
+    issue: f("number") || f("issue"),
+    pages: f("pages"),
+    booktitle: f("booktitle"),
+    publisher: f("publisher"),
+    series: f("series"),
+    month: monthName(entry.fields.month ?? ""),
   };
-  // --- 1. author, year ------------------------------------------------
+  const containerless = !fields.journal && !fields.booktitle && Boolean(fields.publisher);
+  const bare = entry.type === "misc" && !fields.journal && !fields.booktitle && !fields.publisher;
+
+  const pieces = [];
   const authorText = formatAuthors(authors);
-  // A containerless entry has nothing to carry the date, so the month does.
-  const authorLead = authorText.replace(/\.$/, "");
   const yearText = escapeHtml(year ? `${year}${yearSuffix}` : "n.d.");
-  add(
+  pieces.push(
     authorText
-      ? `${escapeHtml(authorLead)}. ${yearText}.`
-      : month
-        ? `${escapeHtml(month)}. ${yearText}.`
+      ? `${escapeHtml(authorText.replace(/\.$/, ""))}. ${yearText}.`
+      : fields.month
+        ? `${escapeHtml(fields.month)}. ${yearText}.`
         : `${yearText}.`,
   );
-  // --- 2. title --------------------------------------------------------
-  if (title) add(titleHtml);
-  // --- 3. container ----------------------------------------------------
-  //
-  // Springer Basic Brackets CSL style, as rendered by Quarto:
-  //
-  //   @article with journal   "Journal of Cheminformatics 13 (1)."
-  //   @article with journal+vol and a month, as eLife does  "eLife 11 (May)."
-  //   @inproceedings          "Proceedings of ..., CIKM '17, November, 647-56."
-  //   @inbook                  "In Booktitle. Publisher."
-  //   containerless preprint   "<title> May."
-  if (journal) {
-    const head = `<em class="csl-journal">${escapeHtml(journal)}</em>`;
-    if (volume) {
-      // The issue number wins; the month only fills the slot when there is no
-      // issue (eLife publishes continuous article numbers, so "eLife 11 (May)").
-      const parenthetical = issue || month;
-      add(
-        parenthetical
-          ? `${head} ${escapeHtml(volume)} (${escapeHtml(parenthetical)}).`
-          : `${head} ${escapeHtml(volume)}.`,
-      );
-    } else {
-      // No volume, but an issue number still qualifies the article.
-      add(issue ? `${head} (${escapeHtml(issue)}).` : `${head}.`);
-    }
-  } else if (booktitle) {
-    const isChapter = entry.type === "inbook" || entry.type === "incollection";
-    const container = `<em class="csl-booktitle">${escapeHtml(booktitle)}</em>`;
-    if (isChapter) {
-      add(`In ${container}.`);
-      if (publisher) add(`${escapeHtml(publisher)}.`);
-    } else {
-      // Proceedings: title, series, month, pages, publisher.
-      const tail = [series, month, pageRange(pages)].filter(Boolean).join(", ");
-      add(`${container}${tail || publisher ? "," : "."}`);
-      if (tail) add(`${escapeHtml(tail)}.`);
-      else if (publisher) add(`${escapeHtml(publisher)}.`);
-    }
-  } else if (month && !bare) {
-    // Nothing else to attach the month to. This CSL omits it for @misc.
-    add(`${escapeHtml(month)}.`);
-  } else if (publisher) {
-    add(`${escapeHtml(publisher)}.`);
-  }
-  // --- 4. locator ------------------------------------------------------
-  add(
-    doi
-      ? `<a href="https://doi.org/${escapeHtml(doi)}">https://doi.org/${escapeHtml(doi)}</a>.`
-      : url
-        ? `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>.`
-        : "",
-  );
+  const titleHtml = formatTitle(title, containerless, bare);
+  if (titleHtml) pieces.push(titleHtml);
+  pieces.push(...formatContainer(entry, fields, bare));
+  const locator = formatLocator(doi, url);
+  if (locator) pieces.push(locator);
   return pieces.join(" ");
 }
 export function parseBib(bib) {

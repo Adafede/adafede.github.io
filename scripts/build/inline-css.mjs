@@ -1,9 +1,9 @@
 /**
  * Inlines only the CSS each page actually uses, straight into the built HTML.
  *
- * This eliminates the render-blocking stylesheet request and drops rules whose
- * top-level selectors cannot match any tag, class, id, or attribute present in
- * the page markup.
+ * Drops rules whose selectors cannot match any tag, class, id, or attribute on
+ * the page, verifies every bare `var(--x)` resolves, and eliminates unused
+ * custom properties.
  *
  * Run: node scripts/build/inline-css.mjs   (after an Eleventy build)
  */
@@ -66,53 +66,65 @@ export function extractUsedSymbols(html) {
   return { classes, ids, tags, attrNames, attrPairs };
 }
 
-let lastSelectorCss = null;
-let lastDefinedClasses = [];
-let lastDefinedIds = [];
-
-/**
- * Strip unused CSS rules and custom properties for one page while preserving
- * nested functional pseudo-classes (`:not`, `:is`, `:where`, `:has`).
- */
-export function pruneCss(css, used, extraCss = "", pageLabel = "page") {
-  if (css !== lastSelectorCss) {
-    // Strip url(...) before harvesting so `.svg` in `url("/logos/doi.svg")` is not
-    // mistaken for a class name.
-    const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
-    lastDefinedClasses = [
-      ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
-    ];
-    lastDefinedIds = [
-      ...new Set(
-        [
-          ...selectorsOnly
-            .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
-            .matchAll(ID_IN_SELECTOR),
-        ].map((m) => m[1]),
-      ),
-    ];
-    lastSelectorCss = css;
-  }
-  const unused = [
-    ...lastDefinedClasses.filter((name) => !used.classes.has(name)),
-    ...lastDefinedIds.filter((name) => !used.ids.has(name)),
+function indexCssSymbols(css) {
+  // Strip url(...) so extensions like `.svg` in `url("/logos/doi.svg")` are not indexed as classes.
+  const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
+  const definedClasses = [
+    ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
   ];
+  const definedIds = [
+    ...new Set(
+      [
+        ...selectorsOnly
+          .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
+          .matchAll(ID_IN_SELECTOR),
+      ].map((m) => m[1]),
+    ),
+  ];
+  return { definedClasses, definedIds, buffer: Buffer.from(css) };
+}
 
-  const isMissing = (comp) => {
-    if (comp.type === "class") return !used.classes.has(comp.name);
-    if (comp.type === "id") return !used.ids.has(comp.name);
-    if (comp.type === "type") return !used.tags.has(comp.name.toLowerCase());
-    if (comp.type === "attribute") {
-      const attr = comp.name.toLowerCase();
-      if (!used.attrNames.has(attr)) return true;
-      if (comp.operation?.operator === "equal") {
-        return !used.attrPairs.has(`${attr}=${comp.operation.value}`);
-      }
+function validateCustomProperties(css, extraCss, pageLabel) {
+  const fullScope = `${css}\n${extraCss}`;
+  const definedVars = new Set();
+  for (const m of fullScope.matchAll(/(--[\w-]+)\s*:/g)) definedVars.add(m[1]);
+  const orphanSet = new Set();
+  for (const m of fullScope.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
+    if (m[2] === ")" && !definedVars.has(m[1])) orphanSet.add(m[1]);
+  }
+  if (orphanSet.size > 0) {
+    const list = [...orphanSet];
+    throw new Error(
+      `${pageLabel}: ${list.length > 1 ? "unresolved custom properties" : "unresolved custom property"} ${list.join(", ")}`,
+    );
+  }
+}
+
+function pruneUnusedCustomProperties(css, extraCss) {
+  const extraUsedVars = new Set();
+  for (const m of extraCss.matchAll(/var\(\s*(--[\w-]+)/g)) {
+    extraUsedVars.add(m[1]);
+  }
+  let pruned = css;
+  while (true) {
+    const usedVars = new Set(extraUsedVars);
+    for (const m of pruned.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      usedVars.add(m[1]);
     }
-    return false;
-  };
+    const next = pruned.replace(CUSTOM_PROP_DECL_RE, (decl, name) =>
+      usedVars.has(name) ? decl : "",
+    );
+    if (next === pruned) break;
+    pruned = next;
+  }
+  return pruned.replace(/:root\{\}/g, "").replace(/@media[^{]+\{\}/g, "");
+}
 
+function pruneSelectors(cssIndex, unused, isMissing) {
+  // Returning a cloned Rule fails LightningCSS serde on some AST nodes (e.g. Specifier),
+  // so prune matching selector branches via a sentinel class in the Selector visitor.
   const nestedSigs = new Set();
+  const topMissingCounts = new Map();
   const collectNested = (sel) => {
     for (const comp of sel) {
       if (Array.isArray(comp.selectors)) {
@@ -123,11 +135,10 @@ export function pruneCss(css, used, extraCss = "", pageLabel = "page") {
       }
     }
   };
-  const topMissingCounts = new Map();
 
   const { code } = transform({
     filename: "inline.css",
-    code: Buffer.from(css),
+    code: cssIndex.buffer,
     minify: true,
     unusedSymbols: unused,
     visitor: {
@@ -159,42 +170,37 @@ export function pruneCss(css, used, extraCss = "", pageLabel = "page") {
     },
   });
 
-  const rawOut = code
-    .toString()
-    .replace(/(?:,\.__unused__)+|\.__unused__,/g, "");
-  const fullScope = `${rawOut}\n${extraCss}`;
-  const definedVars = new Set(
-    [...fullScope.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]),
-  );
-  const orphanVars = [
-    ...new Set(
-      [...fullScope.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)]
-        .filter(([, name, next]) => next === ")" && !definedVars.has(name))
-        .map(([, name]) => name),
-    ),
-  ];
-  if (orphanVars.length) {
-    throw new Error(
-      `${pageLabel}: ${orphanVars.length > 1 ? "unresolved custom properties" : "unresolved custom property"} ${orphanVars.join(", ")}`,
-    );
-  }
+  return code.toString().replace(/(?:,\.__unused__)+|\.__unused__,/g, "");
+}
 
-  const extraUsedVars = [
-    ...new Set([...extraCss.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1])),
+/**
+ * Strip unused CSS rules and custom properties for one page while preserving
+ * nested functional pseudo-classes (`:not`, `:is`, `:where`, `:has`).
+ */
+export function pruneCss(css, used, extraCss = "", pageLabel = "page", cssIndex = null) {
+  const index = cssIndex ?? indexCssSymbols(css);
+  const unused = [
+    ...index.definedClasses.filter((name) => !used.classes.has(name)),
+    ...index.definedIds.filter((name) => !used.ids.has(name)),
   ];
-  let pruned = rawOut;
-  while (true) {
-    const usedVars = new Set([
-      ...[...pruned.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]),
-      ...extraUsedVars,
-    ]);
-    const next = pruned.replace(CUSTOM_PROP_DECL_RE, (decl, name) =>
-      usedVars.has(name) ? decl : "",
-    );
-    if (next === pruned) break;
-    pruned = next;
-  }
-  return pruned.replace(/:root\{\}/g, "").replace(/@media[^{]+\{\}/g, "");
+
+  const isMissing = (comp) => {
+    if (comp.type === "class") return !used.classes.has(comp.name);
+    if (comp.type === "id") return !used.ids.has(comp.name);
+    if (comp.type === "type") return !used.tags.has(comp.name.toLowerCase());
+    if (comp.type === "attribute") {
+      const attr = comp.name.toLowerCase();
+      if (!used.attrNames.has(attr)) return true;
+      if (comp.operation?.operator === "equal") {
+        return !used.attrPairs.has(`${attr}=${comp.operation.value}`);
+      }
+    }
+    return false;
+  };
+
+  const rawOut = pruneSelectors(index, unused, isMissing);
+  validateCustomProperties(rawOut, extraCss, pageLabel);
+  return pruneUnusedCustomProperties(rawOut, extraCss);
 }
 
 /** Inline pruned CSS into every built HTML page that links `/styles.css`. */
@@ -208,6 +214,7 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
   }
 
   const css = readFileSync(cssFile, "utf-8").trim();
+  const cssIndex = indexCssSymbols(css);
   const pages = htmlFiles(siteDir);
   const purgedCache = new Map();
 
@@ -244,7 +251,7 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
     let out = purgedCache.get(key);
     if (out === undefined) {
       const label = page.replace(`${ROOT}/`, "");
-      out = pruneCss(css, used, extraCss, label);
+      out = pruneCss(css, used, extraCss, label, cssIndex);
       purgedCache.set(key, out);
     }
 
@@ -260,9 +267,7 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
     rewritten++;
   }
 
-  if (rewritten > 0) {
-    unlinkSync(cssFile);
-  }
+  if (rewritten > 0) unlinkSync(cssFile);
   const averageBytes = rewritten > 0 ? shipped / rewritten : 0;
   return { rewritten, shipped, cssBytes: css.length, averageBytes };
 }

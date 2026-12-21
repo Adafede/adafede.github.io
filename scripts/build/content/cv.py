@@ -27,6 +27,11 @@ CV_SECTIONS = [
 
 CV_HEADING_RE = re.compile(r"^###\s+(?P<title>.+?)(?:\s*\((?P<range>[^)]*)\))?\s*$")
 CV_YEAR_RANGE_RE = re.compile(r"(?P<from>\d{4})\s*[-‐‑‒–—―]+\s*(?P<to>present|\d{4})")
+_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+_ITALIC_RE = re.compile(r"(?<!\*)\*([^*]+?)\*(?!\*)")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
+_AUTOLINK_RE = re.compile(r"&lt;(https?://(?:(?!&gt;)\S)+)&gt;")
+_BULLET_LEAD_RE = re.compile(r"\*\*(.+?)\*\*\s*:?\s*(.*)$", re.DOTALL)
 
 
 def inline_md(text: str) -> str:
@@ -36,8 +41,8 @@ def inline_md(text: str) -> str:
 
     def _stash_md_link(match: re.Match[str]) -> str:
         label, url = match.group(1), match.group(2)
-        label = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", label)
-        label = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"<em>\1</em>", label)
+        label = _BOLD_RE.sub(r"<strong>\1</strong>", label)
+        label = _ITALIC_RE.sub(r"<em>\1</em>", label)
         links.append(f'<a href="{url}">{label}</a>')
         return f"\x00LINK_{len(links) - 1}\x00"
 
@@ -46,10 +51,10 @@ def inline_md(text: str) -> str:
         links.append(f'<a href="{url}">{url}</a>')
         return f"\x00LINK_{len(links) - 1}\x00"
 
-    escaped = re.sub(r"\[([^\]]+)\]\((https?://[^\s)]+)\)", _stash_md_link, escaped)
-    escaped = re.sub(r"&lt;(https?://(?:(?!&gt;)\S)+)&gt;", _stash_auto_link, escaped)
-    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-    escaped = re.sub(r"(?<!\*)\*([^*]+?)\*(?!\*)", r"<em>\1</em>", escaped)
+    escaped = _MD_LINK_RE.sub(_stash_md_link, escaped)
+    escaped = _AUTOLINK_RE.sub(_stash_auto_link, escaped)
+    escaped = _BOLD_RE.sub(r"<strong>\1</strong>", escaped)
+    escaped = _ITALIC_RE.sub(r"<em>\1</em>", escaped)
 
     for idx, anchor in enumerate(links):
         escaped = escaped.replace(f"\x00LINK_{idx}\x00", anchor)
@@ -75,7 +80,7 @@ def clean_cv_bullets(body: str) -> list[Metadata]:
 
     out = []
     for text in bullets:
-        lead = re.match(r"\*\*(.+?)\*\*\s*:?\s*(.*)$", text, re.DOTALL)
+        lead = _BULLET_LEAD_RE.match(text)
         if lead:
             out.append(
                 {

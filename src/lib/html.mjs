@@ -1,5 +1,51 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+/** True when `path` exists and is a regular file. */
+export function isFile(path) {
+  return existsSync(path) && statSync(path).isFile();
+}
+
+/**
+ * Map a URL pathname onto the built file under `siteDir`.
+ * Returns `{ target, filePath }` where `target` is the leading-slash POSIX path,
+ * or `null` when percent-decoding fails.
+ */
+export function resolveBuiltFile(siteDir, rawPathname) {
+  const clean = String(rawPathname ?? "").split(/[?#]/, 1)[0];
+  let decoded;
+  try {
+    decoded = decodeURIComponent(clean);
+  } catch {
+    return null;
+  }
+  const rel = decoded.replace(/^\/+/, "");
+  let targetRel;
+  if (rel === "" || rel.endsWith("/")) {
+    targetRel = `${rel}index.html`;
+  } else {
+    const direct = join(siteDir, rel);
+    if (isFile(direct)) {
+      targetRel = rel;
+    } else if (!/\.[a-z0-9]+$/i.test(rel)) {
+      const indexFile = join(siteDir, rel, "index.html");
+      targetRel = isFile(indexFile) ? `${rel}/index.html` : `${rel}.html`;
+    } else {
+      targetRel = rel;
+    }
+  }
+  return { target: `/${targetRel}`, filePath: join(siteDir, targetRel) };
+}
+
+/** Escape HTML special characters for safe interpolation into text or quoted attributes. */
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 /**
  * Every .html file under a directory, recursively in sorted order.

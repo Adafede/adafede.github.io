@@ -54,3 +54,9 @@ test("extractTokens ignores commented-out declarations and merges multiple :root
   assert.equal(themes.dark.text, "#ecebe7");
   assert.equal(themes.dark.link, "#8ccbef");
 });
+
+test("luminance rejects malformed hex colors instead of coercing to black", () => {
+  assert.throws(() => luminance("not-hex"), RangeError);
+  assert.throws(() => luminance("#12345"), RangeError);
+  assert.throws(() => luminance("#ggg"), RangeError);
+});

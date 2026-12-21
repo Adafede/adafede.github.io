@@ -19,7 +19,7 @@ eleventyExcludeFromCollections: true
      off. Newest entry, for the same reason the RSS channels now carry a single
      build date. #}
   {% set newest = collections.posts | latestPostDate %}
-  <updated>{{ newest | isoDate }}</updated>
+  {% if newest %}<updated>{{ newest | isoDate }}</updated>{% endif %}
   <author><name>{{ site.author }}</name></author>
   <generator uri="https://www.11ty.dev/">{{ eleventy.generator or 'Eleventy' }}</generator>
   {% for post in collections.posts %}

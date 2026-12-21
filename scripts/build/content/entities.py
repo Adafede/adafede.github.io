@@ -8,20 +8,36 @@ from pathlib import Path
 import yaml
 
 from scripts.build import paths
-from scripts.build.content.frontmatter import Metadata, compact, optional_str
+from scripts.build.content.frontmatter import (
+    Metadata,
+    compact,
+    optional_str,
+    split_frontmatter,
+)
 
 logger = logging.getLogger(__name__)
-_YAML_CACHE: dict[Path, Metadata] = {}
+_YAML_CACHE: dict[Path, tuple[tuple[int, int], Metadata]] = {}
 
 
 def load_yaml(path: Path) -> Metadata:
-    """Read a YAML file as a dictionary."""
+    """Read a YAML file as a dictionary, invalidated on `(mtime_ns, size)` change."""
     resolved = path.resolve()
-    if resolved not in _YAML_CACHE:
-        with resolved.open(encoding="utf-8") as fh:
-            loaded = yaml.safe_load(fh)
-            _YAML_CACHE[resolved] = loaded if isinstance(loaded, dict) else {}
-    return _YAML_CACHE[resolved]
+    stat = resolved.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    cached = _YAML_CACHE.get(resolved)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    with resolved.open(encoding="utf-8") as fh:
+        loaded = yaml.safe_load(fh)
+        data = loaded if isinstance(loaded, dict) else {}
+    _YAML_CACHE[resolved] = (stamp, data)
+    return data
+
+
+def load_qmd(path: Path) -> tuple[Metadata, str]:
+    """Read a `.qmd` file and merge referenced `metadata-files` behind its frontmatter."""
+    meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
+    return {**resolve_metadata_files(meta, path.parent), **meta}, body
 
 
 def _load_entity_records(
