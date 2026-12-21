@@ -1,42 +1,28 @@
 /**
  * Crawls a built site and reports internal links that resolve to nothing.
  *
- * Only root-relative links are checked. External URLs are not fetched: that
- * would make the check slow and flaky, and it would report other people's
- * outages rather than our bugs.
+ * External URLs are not fetched so checks stay deterministic and offline.
  *
  * Run: node scripts/checks/links.mjs dist
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   decodeEntities,
-  siteHtmlFiles,
+  isFile,
   removeComments,
   removeScriptAndStyle,
+  resolveBuiltFile,
+  siteHtmlFiles,
 } from "../../src/lib/html.mjs";
 
-const roots = process.argv.slice(2);
-if (!roots.length) {
-  console.error("usage: links.mjs <dir> [dir...]");
-  process.exit(2);
-}
-
-/** Schemes and forms that are not our problem to resolve. */
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
-
-const hasExtension = (p) => /\.[a-z0-9]+$/i.test(p);
-
-function isFile(path) {
-  return existsSync(path) && statSync(path).isFile();
-}
 
 function collectIds(html) {
   const ids = new Set();
-  for (const m of html.matchAll(/\bid="([^"]+)"/gi)) {
-    ids.add(decodeEntities(m[1]));
-  }
+  for (const m of html.matchAll(/\bid="([^"]+)"/gi)) ids.add(decodeEntities(m[1]));
   for (const m of html.matchAll(/<a\b[^>]*\bname="([^"]+)"/gi)) {
     ids.add(decodeEntities(m[1]));
   }
@@ -44,9 +30,7 @@ function collectIds(html) {
 }
 
 function* extractTargets(html) {
-  for (const match of html.matchAll(/\b(?:href|src)="([^"]+)"/gi)) {
-    yield match[1];
-  }
+  for (const match of html.matchAll(/\b(?:href|src)="([^"]+)"/gi)) yield match[1];
   for (const match of html.matchAll(/\b(?:srcset|imagesrcset)="([^"]+)"/gi)) {
     for (const candidate of match[1].split(",")) {
       const url = candidate.trim().split(/\s+/)[0];
@@ -55,30 +39,31 @@ function* extractTargets(html) {
   }
 }
 
-/** decodeURIComponent, but a malformed escape is a dead link, not a crash. */
-function decodePath(text) {
+function decodeFragment(text) {
   try {
     return decodeURIComponent(text);
   } catch {
-    return null;
+    return text;
   }
 }
 
-let totalDead = 0;
+function recordDead(dead, from, href) {
+  if (!dead.has(from)) dead.set(from, new Set());
+  dead.get(from).add(href);
+}
 
-for (const rawRoot of roots) {
+/** Check internal links and fragments across all HTML pages under `rawRoot`. */
+export function checkLinks(rawRoot) {
   const root = rawRoot.replace(/\/+$/, "");
   const pages = siteHtmlFiles(root);
   const pageIds = new Map();
   for (const page of pages) {
     const rel = page.slice(root.length).replace(/\\/g, "/");
-    const cleaned = removeComments(
-      removeScriptAndStyle(readFileSync(page, "utf-8")),
-    );
+    const cleaned = removeComments(removeScriptAndStyle(readFileSync(page, "utf-8")));
     pageIds.set(rel, { html: cleaned, ids: collectIds(cleaned) });
   }
-  const dead = new Map();
 
+  const dead = new Map();
   for (const [rel, { html }] of pageIds) {
     const from = rel || "/";
     for (const href of extractTargets(html)) {
@@ -89,60 +74,49 @@ for (const rawRoot of roots) {
       try {
         resolved = new URL(decoded, `https://site.local${from}`);
       } catch {
-        if (!dead.has(from)) dead.set(from, new Set());
-        dead.get(from).add(href);
+        recordDead(dead, from, href);
         continue;
       }
 
-      let target = decodePath(resolved.pathname);
-      if (target === null) {
-        if (!dead.has(from)) dead.set(from, new Set());
-        dead.get(from).add(href);
-        continue;
-      }
-      if (target.endsWith("/")) {
-        target += "index.html";
-      } else if (!hasExtension(target) && !isFile(join(root, target))) {
-        target = isFile(join(root, target, "index.html"))
-          ? `${target}/index.html`
-          : `${target}.html`;
-      }
-
-      const fileExists =
-        pageIds.has(target) || isFile(join(root, target));
-      if (!fileExists) {
-        if (!dead.has(from)) dead.set(from, new Set());
-        dead.get(from).add(href);
+      const built = resolveBuiltFile(root, resolved.pathname);
+      if (!built || !(pageIds.has(built.target) || isFile(built.filePath))) {
+        recordDead(dead, from, href);
         continue;
       }
 
-      const fragment = resolved.hash
-        ? (decodePath(resolved.hash.slice(1)) ?? resolved.hash)
-        : "";
-      if (fragment && pageIds.has(target)) {
-        const ids = pageIds.get(target).ids;
-        if (!ids.has(fragment)) {
-          if (!dead.has(from)) dead.set(from, new Set());
-          dead.get(from).add(href);
+      if (resolved.hash && pageIds.has(built.target)) {
+        const fragment = decodeFragment(resolved.hash.slice(1));
+        if (fragment && !pageIds.get(built.target).ids.has(fragment)) {
+          recordDead(dead, from, href);
         }
       }
     }
   }
-
-  const broken = [...dead.entries()].reduce(
-    (n, [, links]) => n + links.size,
-    0,
-  );
-  totalDead += broken;
-  console.log(
-    `${rawRoot}: ${pages.length} pages, ${broken} dead internal link(s)`,
-  );
-  for (const [from, links] of dead) {
-    const list = [...links];
-    const shown = list.slice(0, 5).join(", ");
-    const extra = list.length > 5 ? ` (+${list.length - 5} more)` : "";
-    console.log(`  ${from} -> ${shown}${extra}`);
-  }
+  return { pages: pages.length, dead };
 }
 
-process.exit(totalDead ? 1 : 0);
+const isMain =
+  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  const roots = process.argv.slice(2);
+  if (!roots.length) {
+    console.error("usage: links.mjs <dir> [dir...]");
+    process.exit(2);
+  }
+
+  let totalDead = 0;
+  for (const rawRoot of roots) {
+    const { pages, dead } = checkLinks(rawRoot);
+    const broken = [...dead.values()].reduce((sum, links) => sum + links.size, 0);
+    totalDead += broken;
+    console.log(`${rawRoot}: ${pages} pages, ${broken} dead internal link(s)`);
+    for (const [from, links] of dead) {
+      const list = [...links];
+      const shown = list.slice(0, 5).join(", ");
+      const extra = list.length > 5 ? ` (+${list.length - 5} more)` : "";
+      console.log(`  ${from} -> ${shown}${extra}`);
+    }
+  }
+  process.exit(totalDead ? 1 : 0);
+}

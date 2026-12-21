@@ -6,13 +6,12 @@ import logging
 from pathlib import Path
 
 from scripts.build import paths
-from scripts.build.content.entities import normalize_authors, resolve_metadata_files
+from scripts.build.content.entities import load_qmd, normalize_authors
 from scripts.build.content.frontmatter import (
     FILENAME_RE,
     Metadata,
     normalize_doi,
     prune,
-    split_frontmatter,
 )
 from scripts.build.content.markdown import prune_stale_markdown, write
 
@@ -67,8 +66,7 @@ def migrate_events() -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
         expected_events: set[Path] = set()
         for source in sorted(source_dir.glob("*.qmd")):
-            meta, body = split_frontmatter(source.read_text(encoding="utf-8"))
-            meta = {**resolve_metadata_files(meta, source_dir), **meta}
+            meta, body = load_qmd(source)
             match = FILENAME_RE.match(source.stem)
             date_hint = match.group(1) if match else None
             target = out_dir / f"{source.stem}.md"

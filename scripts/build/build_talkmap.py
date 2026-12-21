@@ -36,6 +36,7 @@ GEOCACHE = paths.DATA_DIR / "geocache.json"
 LAND = paths.DATA_DIR / "world-land.json"
 OUT = paths.BUILD_INCLUDES_DIR / "talk-map.njk"
 LAND_OUT = paths.BUILD_ASSETS_DIR / "talk-map-land.svg"
+SITE_URL = "https://adafede.github.io"
 
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 NOMINATIM_USER_AGENT = "adafede.github.io-talkmap/1.0 (+https://adafede.github.io)"
@@ -82,7 +83,12 @@ def city_name(location: str) -> str:
 
 
 def project(lon: float, lat: float) -> tuple[float, float]:
-    """Project WGS84 longitude and latitude onto the equirectangular SVG viewport."""
+    """Project finite WGS84 `(lon, lat)` degrees onto SVG viewport pixels.
+
+    Raises `ValueError` for non-finite coordinates.
+    """
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        raise ValueError(f"Non-finite coordinates: ({lon!r}, {lat!r})")
     x = (lon - LON_MIN) / (LON_MAX - LON_MIN) * WIDTH
     y = (LAT_MAX - lat) / (LAT_MAX - LAT_MIN) * HEIGHT
     return x, y
@@ -95,7 +101,13 @@ def _clip_ring(
     x_max: float,
     y_max: float,
 ) -> list[tuple[float, float]]:
-    """Sutherland-Hodgman polygon clip against [x_min, x_max] x [y_min, y_max]."""
+    """Sutherland-Hodgman polygon clip against `[x_min, x_max] x [y_min, y_max]`.
+
+    Degenerate axis-aligned intersections return the first endpoint instead of
+    dividing by zero. Raises `ValueError` on non-finite input vertices.
+    """
+    if any(not (math.isfinite(x) and math.isfinite(y)) for x, y in pts):
+        raise ValueError("Polygon ring contains non-finite vertex")
 
     def clip_edge(
         poly: list[tuple[float, float]],
@@ -121,27 +133,26 @@ def _clip_ring(
             prev, prev_in = curr, curr_in
         return out
 
-    poly = pts
-    poly = clip_edge(
-        poly,
-        lambda p: p[0] >= x_min,
-        lambda a, b: (x_min, a[1] + (b[1] - a[1]) * (x_min - a[0]) / (b[0] - a[0])),
-    )
-    poly = clip_edge(
-        poly,
-        lambda p: p[0] <= x_max,
-        lambda a, b: (x_max, a[1] + (b[1] - a[1]) * (x_max - a[0]) / (b[0] - a[0])),
-    )
-    poly = clip_edge(
-        poly,
-        lambda p: p[1] >= y_min,
-        lambda a, b: (a[0] + (b[0] - a[0]) * (y_min - a[1]) / (b[1] - a[1]), y_min),
-    )
-    return clip_edge(
-        poly,
-        lambda p: p[1] <= y_max,
-        lambda a, b: (a[0] + (b[0] - a[0]) * (y_max - a[1]) / (b[1] - a[1]), y_max),
-    )
+    def ix_x(
+        bound: float,
+        a: tuple[float, float],
+        b: tuple[float, float],
+    ) -> tuple[float, float]:
+        dx = b[0] - a[0]
+        return a if dx == 0.0 else (bound, a[1] + (b[1] - a[1]) * (bound - a[0]) / dx)
+
+    def ix_y(
+        bound: float,
+        a: tuple[float, float],
+        b: tuple[float, float],
+    ) -> tuple[float, float]:
+        dy = b[1] - a[1]
+        return a if dy == 0.0 else (a[0] + (b[0] - a[0]) * (bound - a[1]) / dy, bound)
+
+    poly = clip_edge(pts, lambda p: p[0] >= x_min, lambda a, b: ix_x(x_min, a, b))
+    poly = clip_edge(poly, lambda p: p[0] <= x_max, lambda a, b: ix_x(x_max, a, b))
+    poly = clip_edge(poly, lambda p: p[1] >= y_min, lambda a, b: ix_y(y_min, a, b))
+    return clip_edge(poly, lambda p: p[1] <= y_max, lambda a, b: ix_y(y_max, a, b))
 
 
 def land_paths() -> str:
@@ -222,9 +233,13 @@ def geocode_location(location: str) -> dict[str, Any]:
     if not results:
         raise ValueError(f"No geocoding result for {location!r}")
     hit = results[0]
+    lat = float(hit["lat"])
+    lon = float(hit["lon"])
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        raise ValueError(f"Non-finite coordinates from Nominatim for {location!r}")
     return {
-        "latitude": float(hit["lat"]),
-        "longitude": float(hit["lon"]),
+        "latitude": lat,
+        "longitude": lon,
         "address": str(hit.get("display_name") or location),
     }
 
@@ -234,14 +249,20 @@ def _load_geocache(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def _missing_from_cache(
+    source_dir: Path | None,
+    cache: dict[str, Any],
+) -> list[str]:
+    return [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
+
+
 def missing_locations(
     source_dir: Path | None = None,
     geocache_path: Path | None = None,
 ) -> list[str]:
     """Return talk locations absent from `data/geocache.json`."""
-    cache_file = GEOCACHE if geocache_path is None else geocache_path
-    cache = _load_geocache(cache_file)
-    return [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
+    cache = _load_geocache(GEOCACHE if geocache_path is None else geocache_path)
+    return _missing_from_cache(source_dir, cache)
 
 
 def refresh_geocache(
@@ -252,7 +273,7 @@ def refresh_geocache(
     """Geocode only locations missing from `data/geocache.json` and save updates."""
     cache_file = GEOCACHE if geocache_path is None else geocache_path
     cache = _load_geocache(cache_file)
-    missing = [loc for loc in collect_talk_locations(source_dir) if loc not in cache]
+    missing = _missing_from_cache(source_dir, cache)
     if not missing:
         return 0
 
@@ -269,6 +290,159 @@ def refresh_geocache(
     )
     logger.info("  + %s (%d added)", _display_path(cache_file), len(missing))
     return len(missing)
+
+
+def _load_geocoded_talks(
+    content_dir: Path,
+    cache: dict[str, Any],
+) -> tuple[dict[str, list[dict[str, Any]]], Counter[str]]:
+    """Group built talk records by location and count uncached locations."""
+    places: dict[str, list[dict[str, Any]]] = {}
+    missing: Counter[str] = Counter()
+    for source in sorted(content_dir.glob("*.md")):
+        meta, _ = split_frontmatter(source.read_text(encoding="utf-8"))
+        location = meta.get("location", "")
+        if not location:
+            continue
+        hit = cache.get(location)
+        if not hit:
+            missing[location] += 1
+            continue
+        places.setdefault(location, []).append(
+            {
+                "title": meta.get("title", source.stem),
+                "date": meta.get("date", ""),
+                "tags": meta.get("tags") or [],
+                "venue": meta.get("venue", ""),
+                "titleLang": meta.get("titleLang", ""),
+                "venueLang": meta.get("venueLang", ""),
+                "url": f"/talks/{source.stem}.html",
+                "lat": hit["latitude"],
+                "lon": hit["longitude"],
+            },
+        )
+    return places, missing
+
+
+def aggregate_countries(
+    places: dict[str, list[dict[str, Any]]],
+) -> list[tuple[str, dict[str, Any]]]:
+    """Aggregate city-level talk lists into countries ranked by count desc, name asc."""
+    countries: dict[str, dict[str, Any]] = {}
+    for location, talks in places.items():
+        country = location.rsplit(",", 1)[-1].strip().strip('"') or "Unknown"
+        entry = countries.setdefault(
+            country,
+            {"talks": [], "cities": {}, "coords": {}},
+        )
+        entry["coords"][location] = (talks[0]["lat"], talks[0]["lon"])
+        for talk in talks:
+            entry["talks"].append((talk, location))
+            entry["cities"][location] = entry["cities"].get(location, 0) + 1
+    return sorted(countries.items(), key=lambda kv: (-len(kv[1]["talks"]), kv[0]))
+
+
+def place_markers(
+    ranked: list[tuple[str, dict[str, Any]]],
+) -> list[tuple[str, dict[str, Any], float, float, float, float]]:
+    """Compute marker centroids, sqrt-area radii, and non-overlapping label Y positions.
+
+    Each city has equal weight in the country centroid; labels are shifted downward
+    in rank order using the sum of both label half-widths for horizontal clearance.
+    Complexity: O(n^2) over country count n.
+    """
+    biggest = max((len(entry["talks"]) for _, entry in ranked), default=1)
+    discs = []
+    for country, entry in ranked:
+        coords = list(entry["coords"].values())
+        mean_lat = sum(lat for lat, _ in coords) / len(coords)
+        mean_lon = sum(lon for _, lon in coords) / len(coords)
+        x, y = project(mean_lon, mean_lat)
+        radius = 7 + 11 * math.sqrt(len(entry["talks"]) / biggest)
+        discs.append((country, entry, x, y, radius))
+
+    labels: list[tuple[float, float, float]] = []
+    positioned = []
+    for country, entry, x, y, radius in discs:
+        half_width = 5.2 * len(f"{country} {len(entry['talks'])}")
+        label_y = min(y + radius + 14, HEIGHT - 8.0)
+        for step in range(14):
+            candidate_y = y + radius + 14 + step * 15
+            if candidate_y > HEIGHT - 8.0:
+                break
+            label_y = candidate_y
+            clash_label = any(
+                abs(px - x) < half_width + pw + 6 and abs(py - label_y) < 14
+                for px, py, pw in labels
+            )
+            clash_dot = any(
+                abs(dx - x) < half_width + dr + 4
+                and label_y - 6 < dy + dr
+                and label_y + 6 > dy - dr
+                for _, _, dx, dy, dr in discs
+                if not (abs(dx - x) < 0.5 and abs(dy - y) < 0.5)
+            )
+            if not (clash_label or clash_dot):
+                break
+        labels.append((x, label_y, half_width))
+        positioned.append((country, entry, x, y, radius, label_y))
+    return positioned
+
+
+def render_markers(
+    positioned: list[tuple[str, dict[str, Any], float, float, float, float]],
+) -> str:
+    """Render SVG-only `<g>` marker elements (no HTML elements inside `<svg>`)."""
+    markers = []
+    for country, entry, x, y, radius, label_y in positioned:
+        cities = ", ".join(
+            f"{city_name(c)} ({n})" if n > 1 else city_name(c)
+            for c, n in sorted(entry["cities"].items())
+        )
+        count = len(entry["talks"])
+        noun = "talk" if count == 1 else "talks"
+        markers.append(
+            f'<g class="talk-map__country">'
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius:.1f}">'
+            f"<title>{escape(country)} — {count} {noun}: {escape(cities)}</title>"
+            f"</circle>"
+            f'<text x="{x:.1f}" y="{label_y:.1f}">{escape(country)}'
+            f'<tspan class="talk-map__n"> {count}</tspan></text>'
+            f"</g>",
+        )
+    return "".join(markers)
+
+
+def render_listing(ranked: list[tuple[str, dict[str, Any]]]) -> str:
+    """Render accessible `<details>` RDFa country listings below the map."""
+    listing = []
+    for country, entry in ranked:
+        rows = "".join(
+            f'<li typeof="Event" resource="{SITE_URL}{escape(t["url"])}#event">'
+            f'<a href="{escape(t["url"])}" property="url"><span property="name"{lang_attr(t["titleLang"])}>{escape(t["title"])}</span>'
+            f'<span class="visually-hidden">{escape(link_context(t))}</span></a>'
+            f'<span class="talk-map__venue">'
+            f'<span property="location" typeof="Place"><span property="name">{escape(city_name(location))}</span></span>'
+            f"{(' · <span property="superEvent" typeof="Event"><span property="name"' + lang_attr(t['venueLang']) + '>' + escape(t['venue']) + '</span></span>') if t['venue'] else ''}"
+            f"</span></li>"
+            for t, location in sorted(
+                entry["talks"],
+                key=lambda pair: pair[0]["date"],
+                reverse=True,
+            )
+        )
+        cities = ", ".join(city_name(c) for c in sorted(entry["cities"]))
+        count = len(entry["talks"])
+        noun = "talk" if count == 1 else "talks"
+        listing.append(
+            f'<details class="talk-map__place"><summary>'
+            f'<span class="talk-map__country-name">{escape(country)}</span>'
+            f'<span class="talk-map__count">{count}'
+            f'<span class="visually-hidden"> {noun}:</span></span>'
+            f'<span class="talk-map__cities">{escape(cities)}</span>'
+            f"</summary><ul>{rows}</ul></details>",
+        )
+    return "".join(listing)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -329,37 +503,8 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("  ! no talk content at %s", CONTENT)
         return 1
 
-    cache = _load_geocache(GEOCACHE)
-
-    # location -> list of talks, so a city visited twice gets one marker.
-    places: dict[str, list[dict[str, Any]]] = {}
-    missing: Counter[str] = Counter()
-    for source in sorted(CONTENT.glob("*.md")):
-        meta, _ = split_frontmatter(source.read_text(encoding="utf-8"))
-        location = meta.get("location", "")
-        if not location:
-            continue
-        hit = cache.get(location)
-        if not hit:
-            missing[location] += 1
-            continue
-        places.setdefault(location, []).append(
-            {
-                "title": meta.get("title", source.stem),
-                "date": meta.get("date", ""),
-                "tags": meta.get("tags") or [],
-                "venue": meta.get("venue", ""),
-                "titleLang": meta.get("titleLang", ""),
-                "venueLang": meta.get("venueLang", ""),
-                "url": f"/talks/{source.stem}.html",
-                "lat": hit["latitude"],
-                "lon": hit["longitude"],
-            },
-        )
-
+    places, missing = _load_geocoded_talks(CONTENT, _load_geocache(GEOCACHE))
     if missing:
-        # Loud, not silent: an unmapped talk looks identical to a mapped one
-        # otherwise, and the count would quietly drift.
         logger.warning(
             "  ! %d talk(s) skipped, location not in %s:",
             sum(missing.values()),
@@ -372,127 +517,8 @@ def main(argv: list[str] | None = None) -> int:
         logger.error("  ! no geocoded talks; talk map not written")
         return 1
 
-    # Aggregate by country. A marker per city clutters the map badly, because
-    # most of the talks are within a few hundred kilometers of each other: the
-    # labels overlap and the dots read as one blob. One marker per country,
-    # placed at the mean of its cities' coordinates and scaled by how many talks
-    # it holds, is both legible and the more useful summary.
-    countries: dict[str, dict[str, Any]] = {}
-    for location, talks in places.items():
-        country = location.rsplit(",", 1)[-1].strip().strip('"') or "Unknown"
-        entry = countries.setdefault(
-            country,
-            {"talks": [], "cities": {}, "coords": {}},
-        )
-        entry["coords"][location] = (talks[0]["lat"], talks[0]["lon"])
-        for talk in talks:
-            entry["talks"].append((talk, location, talks[0]["lat"], talks[0]["lon"]))
-            entry["cities"][location] = entry["cities"].get(location, 0) + 1
-
-    ranked = sorted(countries.items(), key=lambda kv: (-len(kv[1]["talks"]), kv[0]))
-
-    # Marker radius grows with the square root of the count, so area is
-    # proportional to the number of talks rather than the radius.
-    biggest = max((len(c["talks"]) for c in countries.values()), default=1)
-
-    # Marker positions. A country is placed at the mean of its cities'
-    # coordinates — each city weighs the same, so one outlier talk does not
-    # drag the marker away from where the country actually is.
-    discs = []
-    for country, entry in ranked:
-        lats = [lat for lat, _ in entry["coords"].values()]
-        lons = [lon for _, lon in entry["coords"].values()]
-        x, y = project(sum(lons) / len(lons), sum(lats) / len(lats))
-        discs.append(
-            (country, entry, x, y, 7 + 11 * math.sqrt(len(entry["talks"]) / biggest)),
-        )
-
-    # Label placement. Most of Europe is within a few hundred kilometers, so
-    # markers end up almost on top of each other and a naive "below the dot"
-    # label lands one country's text on top of its neighbour's marker. Labels
-    # start under their own marker and are pushed down
-    # until they clear every marker and every label already placed. Rank order,
-    # so the countries with the most talks keep the position nearest the dot.
-    #
-    # The overlap test compares the SUM of the two half-widths. Testing each
-    # label against its own half-width only — which is what this did — is
-    # asymmetric and under-detects by up to one label width, which is exactly
-    # why Belgium and the Netherlands ended up printed on top of each other.
-    labels: list[tuple[float, float, float]] = []
-    positioned = []
-    for country, entry, x, y, radius in discs:
-        count = len(entry["talks"])
-        half_width = 5.2 * len(f"{country} {count}")
-        label_y = min(y + radius + 14, HEIGHT - 8.0)
-        for step in range(14):
-            candidate_y = y + radius + 14 + step * 15
-            if candidate_y > HEIGHT - 8.0:
-                break
-            label_y = candidate_y
-            clash_label = any(
-                abs(px - x) < half_width + pw + 6 and abs(py - label_y) < 14
-                for px, py, pw in labels
-            )
-            clash_dot = any(
-                abs(dx - x) < half_width + dr + 4
-                and label_y - 6 < dy + dr
-                and label_y + 6 > dy - dr
-                for _, _, dx, dy, dr in discs
-                if not (abs(dx - x) < 0.5 and abs(dy - y) < 0.5)
-            )
-            if not (clash_label or clash_dot):
-                break
-        labels.append((x, label_y, half_width))
-        positioned.append((country, entry, x, y, radius, label_y))
-
-    markers = []
-    for country, entry, x, y, radius, label_y in positioned:
-        cities = ", ".join(
-            f"{city_name(c)} ({n})" if n > 1 else city_name(c)
-            for c, n in sorted(entry["cities"].items())
-        )
-        # SVG only: an HTML element inside <svg> ends the parser early and
-        # silently drops every marker after the first.
-        count = len(entry["talks"])
-        noun = "talk" if count == 1 else "talks"
-        markers.append(
-            f'<g class="talk-map__country">'
-            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{radius:.1f}">'
-            f"<title>{escape(country)} — {count} {noun}: {escape(cities)}</title>"
-            f"</circle>"
-            f'<text x="{x:.1f}" y="{label_y:.1f}">{escape(country)}'
-            f'<tspan class="talk-map__n"> {count}</tspan></text>'
-            f"</g>",
-        )
-
-    listing = []
-    for country, entry in ranked:
-        rows = "".join(
-            f'<li typeof="Event" resource="https://adafede.github.io{escape(t["url"])}#event">'
-            f'<a href="{escape(t["url"])}" property="url"><span property="name"{lang_attr(t["titleLang"])}>{escape(t["title"])}</span>'
-            f'<span class="visually-hidden">{escape(link_context(t))}</span></a>'
-            f'<span class="talk-map__venue">'
-            f'<span property="location" typeof="Place"><span property="name">{escape(city_name(location))}</span></span>'
-            f"{(' · <span property="superEvent" typeof="Event"><span property="name"' + lang_attr(t['venueLang']) + '>' + escape(t['venue']) + '</span></span>') if t['venue'] else ''}"
-            f"</span></li>"
-            for t, location, _, _ in sorted(
-                entry["talks"],
-                key=lambda x: x[0]["date"],
-                reverse=True,
-            )
-        )
-        cities = ", ".join(city_name(c) for c in sorted(entry["cities"]))
-        count = len(entry["talks"])
-        noun = "talk" if count == 1 else "talks"
-        listing.append(
-            f'<details class="talk-map__place"><summary>'
-            f'<span class="talk-map__country-name">{escape(country)}</span>'
-            f'<span class="talk-map__count">{count}'
-            f'<span class="visually-hidden"> {noun}:</span></span>'
-            f'<span class="talk-map__cities">{escape(cities)}</span>'
-            f"</summary><ul>{rows}</ul></details>",
-        )
-
+    ranked = aggregate_countries(places)
+    positioned = place_markers(ranked)
     land = land_paths()
     land_markup = ""
     if land:
@@ -502,13 +528,13 @@ def main(argv: list[str] | None = None) -> int:
             f'width="{WIDTH}" height="{HEIGHT}"/>'
         )
 
-    total = sum(len(c["talks"]) for c in countries.values())
+    total = sum(len(entry["talks"]) for _, entry in ranked)
     html = f"""<div class="talk-map" role="group" aria-labelledby="talk-map-caption">
 <svg viewBox="0 0 {WIDTH} {HEIGHT}" aria-hidden="true" focusable="false">{land_markup}
-  {"".join(markers)}
+  {render_markers(positioned)}
 </svg>
-<p class="talk-map__legend" id="talk-map-caption">{len(countries)} countries, {total} talks. Marker size grows with the number of talks; the circles carry a tooltip with their cities.</p>
-{"".join(listing)}
+<p class="talk-map__legend" id="talk-map-caption">{len(ranked)} countries, {total} talks. Marker size grows with the number of talks; the circles carry a tooltip with their cities.</p>
+{render_listing(ranked)}
 </div>
 """
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -516,7 +542,7 @@ def main(argv: list[str] | None = None) -> int:
     logger.info(
         "  + %s (%d countries, %d talks)",
         _display_path(OUT),
-        len(countries),
+        len(ranked),
         total,
     )
     if land:

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from scripts.build import paths
-from scripts.build.content.entities import normalize_authors, resolve_metadata_files
+from scripts.build.content.entities import load_qmd, normalize_authors
 from scripts.build.content.frontmatter import (
     FILENAME_RE,
     Metadata,
@@ -16,7 +16,6 @@ from scripts.build.content.frontmatter import (
     normalize_license,
     optional_str,
     prune,
-    split_frontmatter,
 )
 from scripts.build.content.markdown import prune_stale_markdown, write
 
@@ -99,9 +98,7 @@ def migrate_posts(out_dir: Path | None = None) -> int:
             continue
         date_hint, slug = match.groups()
 
-        text = source.read_text(encoding="utf-8")
-        meta, body = split_frontmatter(text)
-        meta = {**resolve_metadata_files(meta, paths.POSTS_DIR), **meta}
+        meta, body = load_qmd(source)
 
         target = target_dir / f"{date_hint}_{slug}.md"
         write(

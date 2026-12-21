@@ -2,12 +2,17 @@ import markdownIt from "markdown-it";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { escapeHtml, parseBib } from "../lib/bib.mjs";
+import { parseBib } from "../lib/bib.mjs";
 import {
   extractReferencesList,
   installCitationPlugin,
 } from "../lib/citations.mjs";
-import { htmlText as extractHtmlText, elementText, firstElement } from "../lib/html.mjs";
+import {
+  elementText,
+  escapeHtml,
+  firstElement,
+  htmlText as extractHtmlText,
+} from "../lib/html.mjs";
 import {
   delimitedInlineRule,
   describeTarget,

@@ -15,6 +15,13 @@ FRONTMATTER_RE = re.compile(
 )
 DOI_PREFIX_RE = re.compile(r"^(?:https?://)?(?:dx\.)?doi\.org/", re.IGNORECASE)
 FILENAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[_-](.+)$")
+_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
+_ITALIC_LEFT_RE = re.compile(r"(?<![\w*])\*([^*\s][^*]*?)\*")
+_ITALIC_RIGHT_RE = re.compile(r"\*([^*\s][^*]*?)\*(?![\w*])")
+_SUP_RE = re.compile(r"\^(\d+(?:\^\d+)*)\^")
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((?:[^()\s]|\([^()\s]*\))+\)")
+_AUTOLINK_RE = re.compile(r"<((?:https?://|mailto:)[^>\s]+)>")
+_WS_RE = re.compile(r"\s+")
 
 # Keys that stay even when empty (`tags` is read unconditionally by templates).
 ALWAYS_EMITTED = frozenset({"tags"})
@@ -77,15 +84,13 @@ def optional_str(value: Any) -> str | None:
 
 def strip_inline_markdown(text: str) -> str:
     """Remove inline Markdown emphasis, superscripts, and links from titles."""
-    value = text
-    value = re.sub(r"\*\*([^*]+)\*\*", r"\1", value)
-    value = re.sub(r"(?<![\w*])\*([^*\s][^*]*?)\*", r"\1", value)
-    value = re.sub(r"\*([^*\s][^*]*?)\*(?![\w*])", r"\1", value)
-    value = re.sub(r"\^(\d+(?:\^\d+)*)\^", r"\1", value)
-    value = re.sub(r"\[([^\]]+)\]\((?:[^()\s]|\([^()\s]*\))+\)", r"\1", value)
-    value = re.sub(r"<((?:https?://|mailto:)[^>\s]+)>", r"\1", value)
-    value = re.sub(r"\s+", " ", value)
-    return value.strip()
+    value = _BOLD_RE.sub(r"\1", text)
+    value = _ITALIC_LEFT_RE.sub(r"\1", value)
+    value = _ITALIC_RIGHT_RE.sub(r"\1", value)
+    value = _SUP_RE.sub(r"\1", value)
+    value = _MD_LINK_RE.sub(r"\1", value)
+    value = _AUTOLINK_RE.sub(r"\1", value)
+    return _WS_RE.sub(" ", value).strip()
 
 
 def clean_abstract(value: Any) -> str | None:

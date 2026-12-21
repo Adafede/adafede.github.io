@@ -76,8 +76,6 @@ export function checkDoc(target, context = loadDocContext()) {
   const text = readFileSync(doc, "utf-8");
   const problems = [];
 
-  /* ---------------------------------------------------------------- bun run --- */
-
   const scriptNames = new Set();
   for (const match of text.matchAll(/bun run ([\w:-]+)/g)) scriptNames.add(match[1]);
   for (const name of [...scriptNames].sort()) {
@@ -85,8 +83,6 @@ export function checkDoc(target, context = loadDocContext()) {
       problems.push(`\`bun run ${name}\` — no such script in package.json`);
     }
   }
-
-  /* ----------------------------------------------------------------- uv run --- */
 
   const uvNames = new Set();
   for (const match of text.matchAll(
@@ -104,8 +100,6 @@ export function checkDoc(target, context = loadDocContext()) {
     }
   }
 
-  /* ------------------------------------------------------------ node <path> --- */
-
   for (const match of text.matchAll(
     /node\s+(?:--test\s+)?([\w./-]+\.(?:mjs|js))/g,
   )) {
@@ -114,26 +108,39 @@ export function checkDoc(target, context = loadDocContext()) {
     }
   }
 
-  /* ------------------------------------------------- backticked repo paths --- */
+  checkBacktickedPaths(text, trackedBasenames, problems);
 
-  const IGNORED = /[<>*?|(){}]/;
+  if (problems.length === 0) {
+    console.log(`  ${target}: every command and path resolves.`);
+    return 0;
+  }
+
+  console.log(`  ${target}: ${problems.length} unresolved reference(s)`);
+  for (const problem of problems) console.log(`    - ${problem}`);
+  return 1;
+}
+
+function checkBacktickedPaths(text, trackedBasenames, problems) {
+  const ignoredPattern = /[<>*?|(){}]/;
   const seenPaths = new Set();
   const missingPaths = [];
 
   for (const match of text.matchAll(/`([\w./@-]+)`/g)) {
     const candidate = match[1];
-    if (IGNORED.test(candidate) || candidate.includes("…") || seenPaths.has(candidate))
+    if (
+      ignoredPattern.test(candidate) ||
+      candidate.includes("…") ||
+      seenPaths.has(candidate)
+    ) {
       continue;
+    }
     seenPaths.add(candidate);
-    const hasSlash = candidate.includes("/");
-    if (hasSlash) {
+    if (candidate.includes("/")) {
       if (!candidate.replace(/\/$/, "").includes("/")) continue;
       if (!/\.[a-z0-9]{1,5}$/i.test(candidate) && !candidate.endsWith("/")) {
         if (!existsSync(join(ROOT, candidate))) continue;
       }
-      if (!existsSync(join(ROOT, candidate))) {
-        missingPaths.push(candidate);
-      }
+      if (!existsSync(join(ROOT, candidate))) missingPaths.push(candidate);
       continue;
     }
     const namedFile =
@@ -146,33 +153,22 @@ export function checkDoc(target, context = loadDocContext()) {
     }
   }
 
-  if (missingPaths.length > 0) {
-    const ignored = new Set();
-    const check = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
-      cwd: ROOT,
-      input: missingPaths.join("\0"),
-      encoding: "utf-8",
-    });
-    for (const p of (check.stdout ?? "").split("\0")) {
-      if (p) ignored.add(p);
-    }
-    for (const path of missingPaths) {
-      if (!ignored.has(path)) {
-        problems.push(
-          `\`${path}\` — referenced in the map, but neither on disk nor gitignored`,
-        );
-      }
+  if (missingPaths.length === 0) return;
+
+  const ignored = new Set();
+  const check = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
+    cwd: ROOT,
+    input: missingPaths.join("\0"),
+    encoding: "utf-8",
+  });
+  for (const p of (check.stdout ?? "").split("\0")) {
+    if (p) ignored.add(p);
+  }
+  for (const path of missingPaths) {
+    if (!ignored.has(path)) {
+      problems.push(
+        `\`${path}\` — referenced in the map, but neither on disk nor gitignored`,
+      );
     }
   }
-
-  /* ----------------------------------------------------------------- report --- */
-
-  if (problems.length === 0) {
-    console.log(`  ${target}: every command and path resolves.`);
-    return 0;
-  }
-
-  console.log(`  ${target}: ${problems.length} unresolved reference(s)`);
-  for (const problem of problems) console.log(`    - ${problem}`);
-  return 1;
 }

@@ -1,14 +1,12 @@
 import {
-  MONTHS,
+  MONTH_NAMES,
   detex,
-  escapeHtml,
   inlineCitation,
   parseAuthors,
   referenceDoi,
   renderReference,
 } from "./bib.mjs";
-
-const MONTH_NAMES = MONTHS.map((m) => m[0].toUpperCase() + m.slice(1));
+import { escapeHtml } from "./html.mjs";
 
 /**
  * CiTO predicates are snake_case in post sources (`[@cites_as_data_source:key]`)

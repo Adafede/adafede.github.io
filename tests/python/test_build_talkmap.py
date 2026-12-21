@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
+
+import pytest
 
 from scripts.build import build_talkmap
 
@@ -178,3 +181,41 @@ def test_refresh_mode_geocodes_only_missing_locations(
     saved = json.loads(geocache.read_text(encoding="utf-8"))
     assert saved["Zurich, Switzerland"] == {"latitude": 47.37, "longitude": 8.54}
     assert saved["Basel, Switzerland"]["latitude"] == 47.56
+
+
+def test_project_rejects_non_finite_coordinates() -> None:
+    """Non-finite lon/lat inputs fail loudly instead of emitting NaN SVG coords."""
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError, match="Non-finite coordinates"):
+            build_talkmap.project(bad, 47.0)
+        with pytest.raises(ValueError, match="Non-finite coordinates"):
+            build_talkmap.project(8.0, bad)
+
+
+def test_clip_ring_handles_degenerate_edges_and_rejects_non_finite() -> None:
+    """Axis-aligned boundary segments never divide by zero; NaN vertices raise."""
+    collinear = [(0.0, 0.0), (0.0, 10.0), (5.0, 10.0), (5.0, 0.0)]
+    clipped = build_talkmap._clip_ring(collinear, 0.0, 0.0, 5.0, 10.0)
+    assert len(clipped) == 4
+    with pytest.raises(ValueError, match="non-finite vertex"):
+        build_talkmap._clip_ring([(math.nan, 0.0), (1.0, 0.0), (1.0, 1.0)], 0, 0, 2, 2)
+
+
+def test_aggregate_countries_and_place_markers_are_pure_and_ranked() -> None:
+    """Aggregation and layout kernels run without global state or monkeypatching."""
+    places = {
+        "Bern, Switzerland": [
+            {"title": "T1", "date": "2024-01-01", "lat": 46.95, "lon": 7.45},
+        ],
+        "Zurich, Switzerland": [
+            {"title": "T2", "date": "2025-01-01", "lat": 47.37, "lon": 8.54},
+        ],
+        "Paris, France": [
+            {"title": "T3", "date": "2023-01-01", "lat": 48.85, "lon": 2.35},
+        ],
+    }
+    ranked = build_talkmap.aggregate_countries(places)
+    assert [country for country, _ in ranked] == ["Switzerland", "France"]
+    positioned = build_talkmap.place_markers(ranked)
+    assert len(positioned) == 2
+    assert positioned[0][4] > positioned[1][4]

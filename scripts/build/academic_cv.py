@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from scripts.build.content.entities import load_yaml
+from scripts.build.content.entities import author_literal, load_yaml
 from scripts.build.content.frontmatter import normalize_doi, split_frontmatter
 from scripts.build.paths import CONTENT_DIR
 
@@ -156,31 +156,36 @@ def _key(name: str) -> str:
     return "".join(char for char in decomposed if char.isalnum())
 
 
-def _contribution_names(source: Path, metadata: Metadata, field: str) -> set[str]:
-    names = set(metadata.get(field, []) or [])
+_KEY_ET_AL = _key("et al.")
+_KEY_OWNER = _key("Adriano Rutz")
+
+
+def _contribution_roles(source: Path, metadata: Metadata) -> tuple[set[str], set[str]]:
+    """Collect normalized equal-contributor and corresponding-author keys in one pass."""
+    equal = set(metadata.get("cv-equal-contributors", []) or [])
+    corresponding = set(metadata.get("cv-corresponding-authors", []) or [])
     for relative in metadata.get("metadata-files", []) or []:
         if not relative:
             continue
         path = source.parent / relative
         if not path.exists():
             continue
-        data = load_yaml(path)
-        for author in data.get("author", []) or []:
+        for author in load_yaml(path).get("author", []) or []:
             if not isinstance(author, dict):
                 continue
-            name_obj = author.get("name") or {}
             literal = (
-                (name_obj.get("literal") or _person_name(name_obj))
-                if isinstance(name_obj, dict)
-                else ""
+                author_literal(author) if isinstance(author.get("name"), dict) else ""
             )
             if not literal:
                 continue
-            if author.get("equal-contributor") and field == "cv-equal-contributors":
-                names.add(literal)
-            if author.get("correspondence") and field == "cv-corresponding-authors":
-                names.add(literal)
-    return {_key(name) for name in names if name}
+            if author.get("equal-contributor"):
+                equal.add(literal)
+            if author.get("correspondence"):
+                corresponding.add(literal)
+    return (
+        {_key(name) for name in equal if name},
+        {_key(name) for name in corresponding if name},
+    )
 
 
 def _format_authors(
@@ -206,10 +211,10 @@ def _format_authors(
     for author in shown:
         name = author.get("literal") or _person_name(author)
         key = _key(name)
-        if key == _key("et al."):
+        if key == _KEY_ET_AL:
             formatted.append("et al.")
             continue
-        if key == _key("Adriano Rutz"):
+        if key == _KEY_OWNER:
             name = f"**{name}**"
         markers = []
         if key in equal_contributors:
@@ -237,19 +242,14 @@ def publication_list() -> str:
         metadata = _frontmatter(source)
         doi = _normalize_doi(metadata["doi"])
         reference = references[doi]
-        authors = _meta(reference["author"])
+        authors = reference["author"]
         if not isinstance(authors, list) or not all(
             isinstance(author, dict) for author in authors
         ):
             raise ValueError(f"Invalid author list in bibliography entry for {doi}")
-        equal = _contribution_names(source, metadata, "cv-equal-contributors")
-        corresponding = _contribution_names(
-            source,
-            metadata,
-            "cv-corresponding-authors",
-        )
-        title = _meta(reference["title"])
-        journal = _meta(reference.get("container-title", ""))
+        equal, corresponding = _contribution_roles(source, metadata)
+        title = reference["title"]
+        journal = reference.get("container-title", "")
         year = (
             metadata["date"].year
             if isinstance(metadata["date"], date)

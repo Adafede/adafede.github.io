@@ -157,3 +157,18 @@ def test_expertise_helpers_and_render_output():
     assert "Metabolomics &amp; &lt;assays&gt;" in svg
     assert "Q12149006" in svg
     assert 'aria-hidden="true"' in svg
+
+
+def test_luminance_and_render_reject_invalid_domains():
+    """Out-of-range/NaN colour channels and non-positive/NaN scores fail loudly."""
+    import math
+
+    from scripts.build.build_expertise import render
+
+    for bad in (-0.1, 1.2, math.nan, math.inf):
+        with pytest.raises(ValueError, match="sRGB channel"):
+            relative_luminance((bad, 0.5, 0.5))
+
+    for bad_score in (0, -5, math.nan, math.inf):
+        with pytest.raises(ValueError, match="invalid score"):
+            render({"topics": [("Q1", "topic", bad_score)]})

@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 
 from scripts.build import paths
-from scripts.build.content.entities import normalize_authors, resolve_metadata_files
+from scripts.build.content.entities import load_qmd, normalize_authors
 from scripts.build.content.frontmatter import (
     FILENAME_RE,
     Metadata,
@@ -73,8 +73,7 @@ def migrate_articles(affils_all: dict[str, Metadata]) -> int:
         out_dir.mkdir(parents=True, exist_ok=True)
 
         for source in sorted(source_dir.glob("*.qmd")):
-            meta, body = split_frontmatter(source.read_text(encoding="utf-8"))
-            meta = {**resolve_metadata_files(meta, source_dir), **meta}
+            meta, body = load_qmd(source)
             match = FILENAME_RE.match(source.stem)
             date_hint = match.group(1) if match else None
 
@@ -90,8 +89,7 @@ def migrate_articles(affils_all: dict[str, Metadata]) -> int:
 
     thesis = paths.ARTICLES_DIR / "thesis.qmd"
     if thesis.exists():
-        meta, body = split_frontmatter(thesis.read_text(encoding="utf-8"))
-        meta = {**resolve_metadata_files(meta, paths.ARTICLES_DIR), **meta}
+        meta, body = load_qmd(thesis)
         out_dir = out_root / "thesis"
         out_dir.mkdir(parents=True, exist_ok=True)
         target = out_dir / "thesis.md"

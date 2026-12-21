@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -80,9 +81,25 @@ def optimize_artwork(
     return True
 
 
+def _run_batch() -> int:
+    """Process a JSON array of `{source, target, max_side?}` jobs from stdin."""
+    jobs = json.load(sys.stdin)
+    statuses = []
+    for job in jobs:
+        side = int(job["max_side"]) if job.get("max_side") else MAX_SIZE[0]
+        ok = optimize_artwork(Path(job["source"]), Path(job["target"]), (side, side))
+        statuses.append(0 if ok else 2)
+    sys.stdout.write(json.dumps(statuses) + "\n")
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 2 and sys.argv[1] == "--batch":
+        raise SystemExit(_run_batch())
     if len(sys.argv) not in {3, 4}:
-        raise SystemExit("usage: optimize_artwork.py SOURCE TARGET.webp [MAX_SIDE]")
+        raise SystemExit(
+            "usage: optimize_artwork.py SOURCE TARGET.webp [MAX_SIDE] | --batch",
+        )
     side = int(sys.argv[3]) if len(sys.argv) == 4 else MAX_SIZE[0]
     if not optimize_artwork(Path(sys.argv[1]), Path(sys.argv[2]), (side, side)):
         raise SystemExit(2)
