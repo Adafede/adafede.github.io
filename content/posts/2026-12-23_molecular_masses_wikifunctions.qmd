@@ -1,0 +1,357 @@
+---
+metadata-files:
+  - ../entities/authors/AdrianoRutz_ethz_imsb_zamboni.yml
+  - ../entities/affiliations/ethz_imsb_zamboni.yml
+categories:
+  - Chemistry
+  - Open Science
+  - Wikidata
+  - Wikifunctions
+date: 2026-12-23
+description: >-
+  How a 1% mass discrepancy on hexabromoethane cascaded from Wikidata talk pages
+  into live molar and monoisotopic mass computation on Wikifunctions — and
+  accidentally sped up every infobox along the way.
+format:
+  pdf:
+    filters:
+      - cito
+    include-in-header:
+      - ./latex-header.tex
+format-links:
+  - pdf
+license: CC BY
+link-citations: true
+title: "From Static Mass to Live Computation: Molecular Masses in Open Chemistry"
+---
+
+Almost a year ago, I ended [Cultivating Knowledge Flow in Open
+Chemistry](https://adafede.github.io/posts/2026-01-20_chem_flow.html)
+[@extends:Rutz2026] with a tiny
+<a href="https://www.wikidata.org/wiki/Q104587954" about="wd:Q104587954">Wikifunctions</a>
+detour: [Z30950](https://www.wikifunctions.org/view/en/Z30950), a function that
+validates <a href="https://www.wikidata.org/wiki/Q102507" about="wd:Q102507">CAS
+Registry Numbers</a>.
+
+> "It is tiny. But it is a seed." [@includes_quotation_from:Rutz2026]
+
+This December, that seed quietly turned into a full debugging expedition across
+<a href="https://www.wikidata.org/wiki/Q2013" about="wd:Q2013">Wikidata</a>,
+[`smartclass`](https://github.com/zamboni-lab/smartclass), and the shared
+infobox plumbing of
+<a href="https://www.wikidata.org/wiki/Q96807071" about="wd:Q96807071">Abstract
+Wikipedia</a> [@obtains_background_from:Vrandecic2021].
+
+It started, as the best infrastructure rabbit holes usually do, with a single
+adjective missing from a single property.
+
+## One property, two masses
+
+> In chemistry, "mass" without an adjective is a polite way of starting an
+> argument.
+
+Back in August 2024, I opened the [`molecular formula` property
+proposal](https://www.wikidata.org/w/index.php?title=Wikidata:Property_proposal/chemical_formula#molecular_formula)
+on Wikidata. Around one million chemical items were duplicating roughly 300,000
+chemical formula strings
+(<a href="https://www.wikidata.org/wiki/Property:P274" about="wd:P274">P274</a>)
+alongside their mass statements
+(<a href="https://www.wikidata.org/wiki/Property:P2067" about="wd:P2067">P2067</a>).
+Moving formulas to items would have reduced redundancy, made queries faster, and
+given us a clean home for structured mass data.
+<a href="https://www.wikidata.org/wiki/Q20895241" about="wd:Q20895241">Egon
+Willighagen</a> even wrote from the overnight ferry between Finland and Sweden
+to point out that formula items could subclass one another — isotope-agnostic
+formulas on top, isotope-specific ones underneath.
+
+The proposal ended as `not done`. Life went on. And `P2067` kept quietly mixing
+two different physical quantities under the same roof.
+
+For small organic molecules made mostly of carbon, hydrogen, nitrogen, and
+oxygen, you barely notice the difference. For brominated compounds, you notice
+it immediately.
+
+In February 2026, `V1adis1av` dropped a polite question on [my Wikidata talk
+page](https://www.wikidata.org/wiki/User_talk:AdrianoRutz#Molecular_masses)
+about an edit on
+<a href="https://www.wikidata.org/wiki/Q83082221" about="wd:Q83082221">hexabromoethane</a>
+(C~2~Br~6~):
+
+- Its **average molar mass** (from standard atomic weights) is about **503.4
+  Da**.
+- Its **monoisotopic mass** (from the most abundant isotopes, ^12^C~2~^79^Br~6~)
+  is about **497.51 Da**.
+
+That is more than a **1% difference** — not rounding noise, not an edge case.
+Worse, Wikipedia infoboxes were happily importing Wikidata's monoisotopic
+`P2067` and displaying it to readers as "molecular weight." One of `V1adis1av`'s
+PhD students had actually used that number in a calculation before their
+supervisor caught it.
+
+A few months later, in September 2026, `Artoria2e5` joined the same thread with
+two more surgical observations. First, add a qualifier (such as
+`P1013 = Q3297559`) so a machine can actually tell which mass it is reading.
+Second, stop publishing IEEE-754 floating-point dust like
+`497.51002260000007 Da` — tracing the leak straight back to a line in
+[`smartclass`](https://github.com/zamboni-lab/smartclass) calling RDKit's
+`CalcExactMolWt`.
+
+That is the beauty of open knowledge. Someone checks a number in the lab,
+follows a link to a talk page, someone else reads the source code on GitHub, and
+suddenly a silent bug has nowhere left to hide.
+
+## How open conversations cascade
+
+> Open infrastructure moves in cascades: one talk page nudges a repository,
+> which nudges an ontology, which nudges a function.
+
+These threads did not happen in a vacuum. Since the
+<a href="https://www.wikidata.org/wiki/Q134520857" about="wd:Q134520857">Scholia
+Chemistry preprint</a> [@cites:Willighagen2025b], discussions around Wikidata's
+chemistry graph have been unusually lively. On [WikiProject
+Chemistry](https://www.wikidata.org/wiki/Wikidata_talk:WikiProject_Chemistry),
+Egon and others have been digging down to individual CRC Handbook editions just
+to get Pauling electronegativities right. On 21 December 2026, `Wostr` opened a
+remarkably thoughtful [`ChemOnt ID` property
+proposal](https://www.wikidata.org/wiki/Wikidata:Property_proposal/ChemOnt_ID),
+arguing against blind name-matching or wholesale imports: ChemOnt
+[@obtains_background_from:DjoumbouFeunang2016] is a strict single-parent
+structural tree, whereas Wikidata classes legitimately carry multiple `P279`
+parents — so each mapping deserves deliberate human review and an explicit
+`P4390` mapping relation.
+
+That `ChemOnt` discussion is what motivated me to reopen
+[`smartclass`](https://github.com/zamboni-lab/smartclass) in the first place —
+and the moment I went back in, I ran straight into the old molecular-mass thread
+again. One small cleanup turned into a bigger thought: cleaning up stored masses
+is good hygiene, sure.
+
+Computing *both* masses live from the chemical formula and the element and
+isotope data already curated in Wikidata — in any language, without storing
+duplicate numbers or arguing over which one owns `P2067` — is even better.
+
+So I closed the repo and went straight to the masses on Wikifunctions.
+
+## Computing both masses live on Wikifunctions
+
+> Why hardcode 118 atomic weights when Wikidata already maintains them?
+
+On 22 December 2026, I built a small, modular chemistry pipeline on
+Wikifunctions that turns a chemical formula string into both exact average molar
+mass and exact monoisotopic mass:
+
+- **Formula parser — [Z39442](https://www.wikifunctions.org/view/en/Z39442)**
+  (*element counts from chemical formula*): handles nested brackets
+  (Fe~2~(SO~4~)~3~, K~4~&#91;Fe(CN)~6~&#93;), hydrates (CuSO~4~·5H~2~O), and
+  Wikidata's Unicode subscripts (`U+2080`–`U+2089`), while deliberately refusing
+  ionic superscripts (SO~4~^2-^) so it never silently miscalculates an ion.
+- **Average molar mass — [Z39444](https://www.wikifunctions.org/view/en/Z39444)
+  → [Z60746](https://www.wikifunctions.org/view/en/Z60746)** (and quantity
+  wrapper **[Z60752](https://www.wikifunctions.org/view/en/Z60752)**): returns
+  an exact rational number in g/mol, pulling CIAAW/IUPAC standard atomic weights
+  [@cites_as_data_source:Prohaska2022] live from Wikidata via
+  [Z28174](https://www.wikifunctions.org/view/en/Z28174).
+- **Monoisotopic mass — [Z60754](https://www.wikifunctions.org/view/en/Z60754) →
+  [Z60760](https://www.wikifunctions.org/view/en/Z60760) →
+  [Z60765](https://www.wikifunctions.org/view/en/Z60765) →
+  [Z60769](https://www.wikifunctions.org/view/en/Z60769)** (and quantity wrapper
+  **[Z60775](https://www.wikifunctions.org/view/en/Z60775)**): resolves each
+  element's most abundant naturally occurring terrestrial isotope, fetches that
+  isotope's mass live from Wikidata, and sums exact rationals in Da.
+
+As a bonus sanity check, connecting a pure Wikidata-backed composition
+([Z60751](https://www.wikifunctions.org/view/en/Z60751)) to the existing
+molar-mass-as-string function on
+[`Talk:Z18932`](https://www.wikifunctions.org/wiki/Talk:Z18932) immediately
+caught a drift: the hardcoded JavaScript table used `'C': 12.01` instead of
+`12.011`, shifting cholesterol (C~27~H~46~O) from `386.66 g/mol` down to
+`386.64 g/mol`. No periodic table in code, no silent drift.
+
+The obvious next step was wiring both variants into Wikifunctions' two chemical
+infoboxes:
+
+- [Z38355](https://www.wikifunctions.org/view/en/Z38355)
+  ([Z38356](https://www.wikifunctions.org/view/en/Z38356), *infobox for
+  chemical*)
+- [Z54621](https://www.wikifunctions.org/view/en/Z54621)
+  ([Z54622](https://www.wikifunctions.org/view/en/Z54622), *infobox for chemical
+  compound*)
+
+For compounds, the single ambiguous **Mass** row disappears and is replaced by
+two explicit, localized rows: **Molar mass** (g/mol, from
+<a href="https://www.wikidata.org/wiki/Q145623" about="wd:Q145623">Q145623</a>)
+and **Monoisotopic mass** (Da, from
+<a href="https://www.wikidata.org/wiki/Q3297559" about="wd:Q3297559">Q3297559</a>).
+For elements (like helium, which carries a measured `4.002602±0.000002 Da`), or
+whenever a formula is missing or ionic, the infobox gracefully keeps Wikidata's
+`P2067` statement.
+
+This sounds like a ten-minute wiring job. It was not.
+
+## Down the rabbit hole: debugging the infobox stack
+
+> Wiring two functions into an infobox should take ten minutes. Unless, of
+> course, the Mona Lisa is also hitting HTTP 429.
+
+What followed was a surprisingly educational tour through the inner workings of
+Wikifunctions' orchestrator and evaluators. Here is the highlight reel.
+
+### 1. The subscript ambush
+
+Every ASCII test passed on the first try: `CO2`, `H2O`, `C6H6`, `Fe2(SO4)3`,
+`CuSO4·5H2O`. Then I pointed the parser at real Wikidata `P274` strings and it
+promptly rejected carbon dioxide: `Unexpected character in formula:` (`U+2082`).
+
+Wikidata stores formulas with Unicode subscripts (`U+2080`–`U+2089`). The
+tempting one-liner is full Unicode NFKC normalization — until you realize NFKC
+also turns SO~4~^2-^ into `SO42-`, which looks suspiciously like forty-two
+oxygens if you are not careful. Mapping *only* `U+2080`–`U+2089` to `0`–`9`
+fixed real formulas while keeping ionic superscripts safely rejected.
+
+### 2. The HTTP 429 storm — and the innocent suspect
+
+The moment both infoboxes went live, they exploded with
+`Z571: Function evaluation failed with status 429` (the rate-limiting issue
+tracked in [Phabricator T400516](https://phabricator.wikimedia.org/T400516)).
+
+Naturally, I blamed my brand-new chemistry code. Then I profiled it:
+
+- `Z60746` on C~2~H~6~O took **69 calls** and **404 ms**.
+- `Z60769` on C~2~H~6~O took **154 calls** and **507 ms**.
+
+Meanwhile, helium — which did not even *run* the new chemistry code — was
+throwing 429s. And when I tested a completely untouched painting infobox
+([Z36990](https://www.wikifunctions.org/view/en/Z36990)) on the Mona Lisa, it
+threw a 429 too.
+
+The chemistry functions were innocent bystanders. The real culprit was a swarm
+of **five shared infobox and quantity helpers** firing 150–250+ redundant
+JavaScript and Python evaluator requests in parallel every time an item had more
+than a handful of numbers (water has 14 quantities; benzene has 10; helium has
+9):
+
+- **Eager fallbacks doing all the work anyway.** The unit-symbol helper
+  ([Z36707](https://www.wikifunctions.org/view/en/Z36707)) would find `"°C"` on
+  the very first lookup — and then, because it used an eager fallback function
+  instead of a lazy `if`, proceed to fetch the unit's short name *and* its full
+  multilingual label fallback anyway, only to throw both in the bin. Making it
+  lazy dropped a single call from **43 calls to 13**. Similarly, the item-label
+  fallback ([Z31678](https://www.wikifunctions.org/view/en/Z31678)) eagerly
+  resolved the language fallback list *twice* and built the missing-label error
+  message on every row header, even when the label was sitting right there.
+  *(Plot twist: its error-path test `Z43021` failed afterward — not because of
+  our edit, but because someone on Wikidata finally gave `Q141481559` an English
+  label: "rural municipality".)*
+- **Booting Python to recognize a percent sign.** Display-quantity
+  ([Z36713](https://www.wikifunctions.org/view/en/Z36713)) and the unit
+  separator ([Z40211](https://www.wikifunctions.org/view/en/Z40211)) were
+  spinning up RustPython *three times per quantity* just to check whether a unit
+  QID was a currency, a unit of time, or one of four punctuation-like units
+  (`%`, `°`, etc.). Replacing those tiny list checks with built-in orchestrator
+  conditionals dropped them to **zero Python calls**.
+- **One JavaScript VM per bullet point.** The row builder
+  ([Z45176](https://www.wikifunctions.org/view/en/Z45176)) was launching a
+  separate JavaScript evaluator call for every `<li>` tag (water's density row
+  alone has ten values) and four JavaScript calls per table row. Meanwhile,
+  [Z51184](https://www.wikifunctions.org/view/en/Z51184) ran a JavaScript list
+  slice ("take the first 10 statements") even on empty and single-statement
+  rows. Joining HTML lists in one shot, switching row wrapping to `Z41064`, and
+  guarding the slice erased dozens of evaluator round-trips per infobox.
+- Along the way, we also packed the isotope lookup table in
+  [Z60755](https://www.wikifunctions.org/view/en/Z60755) into a literal
+  118-entry list (clearing size warnings and dropping another bounds-check JS
+  call) and assembled the two mass rows directly in `Z38356` and `Z54622` so
+  they only cost four JS calls total instead of nine.
+
+Every single one of those fixes sped up not just chemistry, but every
+quantity-heavy infobox on Wikifunctions.
+
+### 3. Hitting the recursion ceiling
+
+The very instant benzene and ethanol stopped hitting HTTP 429, they celebrated
+by crashing with `Z579`: **maximum recursion depth 20**.
+
+In our eagerness to avoid recomputing values, our neat little `let`-binding
+lambdas had stacked the call depth straight up to 20 frames. Flattening four
+nested layers across `Z51184`, `Z45176`, and `Z36713` shaved 5–6 frames off the
+hottest path and gave the entire stack room to breathe.
+
+### 4. The Spanish helium plot twist
+
+With 429s gone and stack depth tamed, the tests started turning green — until
+Spanish helium ([Z52997](https://www.wikifunctions.org/view/en/Z52997)) surfaced
+a curious warning: `Z506: expected "Z40", actual "Z6091"`. Expected a Boolean;
+got a Wikidata item.
+
+Buried inside the shared infobox title-italicization config
+([Z51053](https://www.wikifunctions.org/view/en/Z51053)), English and French
+each had their own function asking whether a Wikidata item's title belongs in
+italics. Every other language on Earth fell back to
+[Z10214](https://www.wikifunctions.org/view/en/Z10214) (*unary false*), which
+expects a **Boolean** (`Z40`). So for Spanish, German, Portuguese, or Italian,
+the infobox was dutifully handing *helium* to a function that expected `true` or
+`false`.
+
+One small type guard in [Z51054](https://www.wikifunctions.org/view/en/Z51054) —
+if the fallback expects `Z40`, just return `false` directly — silenced the
+warning across every language outside English and French, for every infobox
+sharing the table wrapper.
+
+### 5. The final one-character boss
+
+After all of that — Unicode normalization, evaluator rate limits, RustPython
+startup overhead, recursion depth 20, and a type mismatch masquerading as helium
+— exactly one test was still red: French helium
+([Z52996](https://www.wikifunctions.org/view/en/Z52996)).
+
+Zero errors. Same exact HTML length: 1,690 characters.
+
+The difference, at character 748: someone on Wikidata had lowercased
+`"Atmophile"` to `"atmophile"`.
+
+## Where it stands now
+
+Both chemical infoboxes are now **8/8 green**, with zero 429s, zero runtime
+errors, and unambiguous masses across languages:
+
+  | Entity                                                                                    | Language     | Formula   | Molar mass                                | Monoisotopic mass                            |
+  | :---                                                                                      | :---         | :---      | :---                                      | :---                                         |
+  | Benzene (<a href="https://www.wikidata.org/wiki/Q2270" about="wd:Q2270">Q2270</a>)        | English      | C~6~H~6~  | `78.114 g/mol`                            | `78.0469501934 Da`                           |
+  | Ethanol (<a href="https://www.wikidata.org/wiki/Q153" about="wd:Q153">Q153</a>)           | French       | C~2~H~6~O | `46,069 g/mol` (*Masse molaire*)          | `46,0418648130 Da` (*Masse mono-isotopique*) |
+  | Water (<a href="https://www.wikidata.org/wiki/Q283" about="wd:Q283">Q283</a>)             | Spanish      | H~2~O     | `18.02 g/mol` (*Masa molar*)              | `18.0105646841 Da` (*Monoisotopic mass*)     |
+  | Carbon dioxide (<a href="https://www.wikidata.org/wiki/Q1997" about="wd:Q1997">Q1997</a>) | English      | CO~2~     | `44.009 g/mol`                            | `43.989829239 Da`                            |
+  | Helium (<a href="https://www.wikidata.org/wiki/Q560" about="wd:Q560">Q560</a>)            | en / fr / es | He        | `4.002602±0.000002 Da` *(Wikidata P2067)* | — *(kept as Mass)*                           |
+
+*(And if anyone reading speaks Spanish:
+<a href="https://www.wikidata.org/wiki/Q3297559" about="wd:Q3297559">Q3297559</a>
+could use the Spanish label `masa monoisotópica` — the infobox will pick it up
+automatically the moment it is saved.)*
+
+The underlying shared helpers
+([Z36707](https://www.wikifunctions.org/view/en/Z36707),
+[Z36713](https://www.wikifunctions.org/view/en/Z36713),
+[Z31678](https://www.wikifunctions.org/view/en/Z31678),
+[Z40211](https://www.wikifunctions.org/view/en/Z40211),
+[Z45176](https://www.wikifunctions.org/view/en/Z45176),
+[Z51184](https://www.wikifunctions.org/view/en/Z51184), and
+[Z51054](https://www.wikifunctions.org/view/en/Z51054)) are all passing too.
+
+## Looking forward
+
+A year ago, Wikifunctions felt like a promising place to plant a seed. Now it is
+doing real chemistry directly on top of Wikidata — turning curated element
+weights and isotope masses into reproducible, exact, multilingual answers
+instead of static copies that silently drift out of sync.
+
+The gap between "data stored in a knowledge graph" and "knowledge computed live
+for everyone" is shrinking one small fix at a time.
+
+Thank you to everyone who questions a 1% discrepancy, checks the source code
+behind a bot edit, writes a careful property proposal, maintains a shared
+helper, or simply lowercases `"atmophile"`. That is how open knowledge stays
+alive.
+
+## References
+
+::: {#refs}
+:::
