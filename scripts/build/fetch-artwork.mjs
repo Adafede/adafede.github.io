@@ -18,7 +18,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -35,6 +35,8 @@ const ARTWORK_URL_PREFIX = "/images/artwork/";
 const CACHEABLE =
   /^https:\/\/(upload\.wikimedia\.org|raw\.githubusercontent\.com|ars\.els-cdn\.com|media\.springernature\.com|pharma\.unibas\.ch)\//;
 const FETCH_CONCURRENCY = 6;
+const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const DEFAULT_RETRY_DELAYS_MS = [500, 1500];
 const ARTWORK_FILE_RE =
   /^[\da-f]{16}(-thumb(-\d+)?(-\w+)?(-256)?)?\.(svg|png|gif|webp)$/;
 
@@ -108,7 +110,64 @@ function runOptimizeBatch(jobs) {
   }
 }
 
-async function fetchMissingBuffers(entries, concurrency = FETCH_CONCURRENCY) {
+function isTimeoutError(error) {
+  const code = error?.cause?.code ?? error?.code ?? "";
+  return (
+    error?.name === "TimeoutError" ||
+    error?.name === "AbortError" ||
+    code === "UND_ERR_CONNECT_TIMEOUT" ||
+    code === "ETIMEDOUT"
+  );
+}
+
+export async function fetchArtworkBuffer(
+  url,
+  {
+    fetchImpl = fetch,
+    timeoutMs = 15_000,
+    retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+  } = {},
+) {
+  let lastError;
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+    try {
+      const response = await fetchImpl(url, {
+        headers: {
+          "User-Agent": "adafede.github.io-build (+https://adafede.github.io)",
+          Accept: "image/*,*/*;q=0.8",
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) {
+        await response.body?.cancel?.().catch(() => {});
+        const err = new Error(`HTTP ${response.status}`);
+        err.retryable = TRANSIENT_STATUSES.has(response.status);
+        throw err;
+      }
+      const contentType = response.headers?.get?.("content-type") ?? "";
+      if (/^\s*text\/html\b/i.test(contentType)) {
+        await response.body?.cancel?.().catch(() => {});
+        const err = new Error("unexpected text/html response");
+        err.retryable = false;
+        throw err;
+      }
+      return Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      lastError = error;
+      const retryable =
+        typeof error?.retryable === "boolean"
+          ? error.retryable
+          : !isTimeoutError(error);
+      if (!retryable || attempt === retryDelaysMs.length) break;
+      await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+    }
+  }
+  throw lastError;
+}
+
+export async function fetchMissingBuffers(entries, options = {}) {
+  const { concurrency = FETCH_CONCURRENCY, ...fetchOptions } =
+    typeof options === "number" ? { concurrency: options } : options;
   const buffers = new Map();
   let failed = 0;
   let next = 0;
@@ -117,14 +176,7 @@ async function fetchMissingBuffers(entries, concurrency = FETCH_CONCURRENCY) {
     while (next < entries.length) {
       const item = entries[next++];
       try {
-        const response = await fetch(item.url, {
-          headers: {
-            "User-Agent": "adafede.github.io-build (+https://adafede.github.io)",
-          },
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        buffers.set(item.url, Buffer.from(await response.arrayBuffer()));
+        buffers.set(item.url, await fetchArtworkBuffer(item.url, fetchOptions));
       } catch (error) {
         failed++;
         console.log(`  ! could not cache ${item.url}: ${error.message}`);
@@ -138,7 +190,7 @@ async function fetchMissingBuffers(entries, concurrency = FETCH_CONCURRENCY) {
   return { buffers, failed };
 }
 
-function planArtwork(urls, manifest, thumbnails) {
+export function planArtwork(urls, manifest, thumbnails) {
   const toProcess = [];
   const toFetch = [];
   let failed = 0;
@@ -193,7 +245,7 @@ function planArtwork(urls, manifest, thumbnails) {
   return { toProcess, toFetch, failed };
 }
 
-function applyArtworkResults(toProcess, buffers, manifest, thumbnails) {
+export function applyArtworkResults(toProcess, buffers, manifest, thumbnails) {
   const ready = [];
   const jobs = [];
 
@@ -201,6 +253,7 @@ function applyArtworkResults(toProcess, buffers, manifest, thumbnails) {
     const buffer = item.buffer ?? buffers.get(item.url);
     if (!buffer) {
       delete manifest[item.url];
+      delete thumbnails[item.url];
       continue;
     }
     item.buffer = buffer;
@@ -360,11 +413,18 @@ async function main() {
   writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`, "utf-8");
   writeFileSync(THUMBNAILS, `${JSON.stringify(thumbnails, null, 2)}\n`, "utf-8");
 
-  const failed = parseFailed + fetchFailed;
+  const details = [`${fetched} new`];
+  if (fetchFailed > 0) details.push(`${fetchFailed} remote fallback`);
+  if (parseFailed > 0) details.push(`${parseFailed} invalid`);
   console.log(
-    `  artwork: ${Object.keys(manifest).length} cached (${fetched} new, ${failed} failed)`,
+    `  artwork: ${Object.keys(manifest).length} cached (${details.join(", ")})`,
   );
-  if (failed > 0) process.exitCode = 1;
+  if (parseFailed > 0) process.exitCode = 1;
 }
 
-await main();
+const isMain =
+  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  await main();
+}
