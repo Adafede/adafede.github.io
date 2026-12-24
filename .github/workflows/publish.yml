@@ -9,6 +9,12 @@ on:
     types: [published]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: Git ref or commit SHA to check out
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -27,6 +33,7 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+          ref: ${{ inputs.ref }}
 
       # Install System Dependencies & Complete TeX Live packages via APT
       - name: Install system dependencies and TeX packages
