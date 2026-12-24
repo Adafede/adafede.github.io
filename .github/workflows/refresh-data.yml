@@ -18,6 +18,7 @@ jobs:
       contents: write
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -54,6 +55,7 @@ jobs:
           BASIC_AUTH=$(printf '%s' "x-access-token:${GITHUB_TOKEN}" | base64 | tr -d '\n')
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${BASIC_AUTH}" push origin HEAD:main
           echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: refresh
@@ -62,4 +64,7 @@ jobs:
       contents: read
       id-token: write
       pages: write
+    # zizmor enforces GitHub's $/... self-repository syntax over ./... (self-repository).
     uses: $/.github/workflows/publish.yml
+    with:
+      ref: ${{ needs.refresh.outputs.sha }}
