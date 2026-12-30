@@ -94,3 +94,14 @@ test("planArtwork and applyArtworkResults clear stale manifest and thumbnail ent
   assert.equal(url in manifest, false);
   assert.equal(url in thumbnails, false);
 });
+
+test("planArtwork marks JPEG artwork URLs for raster thumbnail generation", () => {
+  const url = "https://cdn.elifesciences.org/articles/113476/elife-113476-fig3-v1.jpg";
+  const { toProcess, toFetch, failed } = planArtwork([url], {}, {});
+
+  assert.equal(failed, 0);
+  assert.equal(toProcess.length, 1);
+  assert.equal(toFetch.length, 1);
+  assert.equal(toProcess[0].extension, ".jpg");
+  assert.equal(toProcess[0].needsRasterThumb, true);
+});
