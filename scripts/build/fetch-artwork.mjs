@@ -36,6 +36,9 @@ const CACHEABLE =
   /^https:\/\/(upload\.wikimedia\.org|raw\.githubusercontent\.com|ars\.els-cdn\.com|media\.springernature\.com|pharma\.unibas\.ch|cdn\.elifesciences\.org)\//;
 const FETCH_CONCURRENCY = 6;
 const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 5;
+const MAX_ARTWORK_BYTES = 16 * 1024 * 1024;
 const DEFAULT_RETRY_DELAYS_MS = [500, 1500];
 const ARTWORK_FILE_RE =
   /^[\da-f]{16}(-thumb(-\d+)?(-\w+)?(-256)?)?\.(svg|png|jpe?g|gif|webp)$/;
@@ -120,24 +123,87 @@ function isTimeoutError(error) {
   );
 }
 
+async function readBoundedBuffer(response, maxBytes) {
+  if (!response.body?.getReader) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > maxBytes) {
+      const err = new Error(`response exceeds ${maxBytes} bytes`);
+      err.retryable = false;
+      throw err;
+    }
+    return buffer;
+  }
+
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        const err = new Error(`response exceeds ${maxBytes} bytes`);
+        err.retryable = false;
+        throw err;
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock?.();
+  }
+  return Buffer.concat(chunks, total);
+}
+
 export async function fetchArtworkBuffer(
   url,
   {
     fetchImpl = fetch,
     timeoutMs = 15_000,
     retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
+    maxRedirects = MAX_REDIRECTS,
+    maxBytes = MAX_ARTWORK_BYTES,
+    isAllowedUrl = (candidate) => CACHEABLE.test(candidate),
   } = {},
 ) {
   let lastError;
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
     try {
-      const response = await fetchImpl(url, {
-        headers: {
-          "User-Agent": "adafede.github.io-build (+https://adafede.github.io)",
-          Accept: "image/*,*/*;q=0.8",
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      let currentUrl = url;
+      let redirects = 0;
+      let response;
+      while (true) {
+        response = await fetchImpl(currentUrl, {
+          headers: {
+            "User-Agent": "adafede.github.io-build (+https://adafede.github.io)",
+            Accept: "image/*,*/*;q=0.8",
+          },
+          redirect: "manual",
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!REDIRECT_STATUSES.has(response.status)) break;
+        await response.body?.cancel?.().catch(() => {});
+        const location = response.headers?.get?.("location");
+        if (!location) {
+          const err = new Error("redirect without location");
+          err.retryable = false;
+          throw err;
+        }
+        if (redirects >= maxRedirects) {
+          const err = new Error("too many redirects");
+          err.retryable = false;
+          throw err;
+        }
+        const nextUrl = new URL(location, currentUrl).toString();
+        if (!isAllowedUrl(nextUrl)) {
+          const err = new Error(`disallowed redirect target: ${nextUrl}`);
+          err.retryable = false;
+          throw err;
+        }
+        currentUrl = nextUrl;
+        redirects++;
+      }
       if (!response.ok) {
         await response.body?.cancel?.().catch(() => {});
         const err = new Error(`HTTP ${response.status}`);
@@ -151,7 +217,14 @@ export async function fetchArtworkBuffer(
         err.retryable = false;
         throw err;
       }
-      return Buffer.from(await response.arrayBuffer());
+      const contentLength = Number(response.headers?.get?.("content-length"));
+      if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+        await response.body?.cancel?.().catch(() => {});
+        const err = new Error(`response exceeds ${maxBytes} bytes`);
+        err.retryable = false;
+        throw err;
+      }
+      return await readBoundedBuffer(response, maxBytes);
     } catch (error) {
       lastError = error;
       const retryable =
