@@ -1,7 +1,12 @@
-import shutil
+from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
+import pytest
 from PIL import Image
 
+from scripts.build import optimize_artwork as optimize_artwork_mod
 from scripts.build.optimize_artwork import optimize_artwork
 
 
@@ -16,6 +21,50 @@ def test_downsamples_single_frame_gif_to_webp(tmp_path):
     with Image.open(target) as image:
         assert image.format == "WEBP"
         assert image.size == (512, 256)
+
+
+def test_downsamples_jpeg_to_webp(tmp_path: Path) -> None:
+    """Downsample a large JPEG source into a 512px-wide WebP preview."""
+    assert shutil.which("cwebp") is not None, "cwebp executable is required"
+
+    source = tmp_path / "artwork.jpg"
+    target = tmp_path / "artwork.webp"
+    Image.effect_noise((1200, 600), 64).convert("RGB").save(source, "JPEG", quality=95)
+
+    assert optimize_artwork(source, target)
+    with Image.open(target) as image:
+        assert image.format == "WEBP"
+        assert image.size == (512, 256)
+
+
+def test_skips_oversized_pixel_artwork(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skip artwork whose pixel count exceeds `MAX_PIXELS`."""
+    monkeypatch.setattr(shutil, "which", lambda _: "cwebp")
+    monkeypatch.setattr(optimize_artwork_mod, "MAX_PIXELS", 100)
+    source = tmp_path / "huge.jpg"
+    target = tmp_path / "huge.webp"
+    Image.new("RGB", (20, 20), "white").save(source, "JPEG")
+
+    assert not optimize_artwork(source, target)
+    assert not target.exists()
+
+
+def test_skips_oversized_byte_artwork(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skip artwork whose file size exceeds `MAX_SOURCE_BYTES`."""
+    monkeypatch.setattr(shutil, "which", lambda _: "cwebp")
+    monkeypatch.setattr(optimize_artwork_mod, "MAX_SOURCE_BYTES", 10)
+    source = tmp_path / "huge-bytes.jpg"
+    target = tmp_path / "huge-bytes.webp"
+    Image.new("RGB", (20, 20), "white").save(source, "JPEG")
+
+    assert not optimize_artwork(source, target)
+    assert not target.exists()
 
 
 def test_keeps_animated_gif_unchanged(tmp_path, monkeypatch):

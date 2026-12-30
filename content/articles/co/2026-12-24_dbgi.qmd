@@ -1,0 +1,20 @@
+---
+title: The Digital Botanical Gardens Initiative
+type: article
+venue: eLife
+date: 2026-12-24
+doi: 10.7554/eLife.113476
+url: <https://doi.org/10.7554/eLife.113476>
+image: https://cdn.elifesciences.org/articles/113476/elife-113476-fig3-v1.jpg
+image-alt: Architecture of the Digital Botanical Gardens Initiative
+categories:
+  - Knowledge Graph
+  - Metabolomics
+  - Natural Products
+  - Open Science
+abstract: |
+  The Digital Botanical Gardens Initiative introduces a global, open-science framework for digitizing plant chemodiversity and related metadata in living botanical collections using high-throughput mass spectrometry-based metabolomics.
+  Datasets generated from nearly 7,500 samples collected across five botanical gardens establish a foundation for scaling this effort across botanical collections worldwide.
+nocite: |
+  @DBGIConsortium2026
+---
