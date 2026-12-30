@@ -18,6 +18,19 @@ def test_downsamples_single_frame_gif_to_webp(tmp_path):
         assert image.size == (512, 256)
 
 
+def test_downsamples_jpeg_to_webp(tmp_path):
+    assert shutil.which("cwebp") is not None, "cwebp executable is required"
+
+    source = tmp_path / "artwork.jpg"
+    target = tmp_path / "artwork.webp"
+    Image.effect_noise((1200, 600), 64).convert("RGB").save(source, "JPEG", quality=95)
+
+    assert optimize_artwork(source, target)
+    with Image.open(target) as image:
+        assert image.format == "WEBP"
+        assert image.size == (512, 256)
+
+
 def test_keeps_animated_gif_unchanged(tmp_path, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda _: "cwebp")
     source = tmp_path / "animation.gif"

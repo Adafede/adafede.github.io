@@ -15,6 +15,13 @@ from PIL import Image
 # room to spare and stays sharp on a 3x phone. 320px was only 1.8x, which reads
 # as a soft thumbnail on exactly the devices most likely to be looking at it.
 MAX_SIZE = (512, 512)
+_EXPECTED_FORMATS: dict[str, str] = {
+    ".gif": "GIF",
+    ".jpeg": "JPEG",
+    ".jpg": "JPEG",
+    ".png": "PNG",
+    ".webp": "WEBP",
+}
 
 
 def encode_webp(cwebp: str, png: Path, target: Path) -> None:
@@ -50,7 +57,8 @@ def optimize_artwork(
     accepted so the small `srcset` variant can be made from the large preview.
     """
     cwebp = shutil.which("cwebp")
-    if not cwebp or source.suffix.lower() not in {".gif", ".png", ".webp"}:
+    expected_format = _EXPECTED_FORMATS.get(source.suffix.lower())
+    if not cwebp or expected_format is None:
         return False
 
     with tempfile.TemporaryDirectory() as directory:
@@ -58,7 +66,6 @@ def optimize_artwork(
         png = tmp_dir / "artwork.png"
         encoded = tmp_dir / "artwork.webp"
         with Image.open(source) as image:
-            expected_format = source.suffix[1:].upper()
             if image.format != expected_format:
                 return False
             if getattr(image, "n_frames", 1) > 1:

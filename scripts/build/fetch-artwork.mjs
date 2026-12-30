@@ -33,12 +33,12 @@ const SRCSETS = join(OUT, "srcsets.json");
 
 const ARTWORK_URL_PREFIX = "/images/artwork/";
 const CACHEABLE =
-  /^https:\/\/(upload\.wikimedia\.org|raw\.githubusercontent\.com|ars\.els-cdn\.com|media\.springernature\.com|pharma\.unibas\.ch)\//;
+  /^https:\/\/(upload\.wikimedia\.org|raw\.githubusercontent\.com|ars\.els-cdn\.com|media\.springernature\.com|pharma\.unibas\.ch|cdn\.elifesciences\.org)\//;
 const FETCH_CONCURRENCY = 6;
 const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const DEFAULT_RETRY_DELAYS_MS = [500, 1500];
 const ARTWORK_FILE_RE =
-  /^[\da-f]{16}(-thumb(-\d+)?(-\w+)?(-256)?)?\.(svg|png|gif|webp)$/;
+  /^[\da-f]{16}(-thumb(-\d+)?(-\w+)?(-256)?)?\.(svg|png|jpe?g|gif|webp)$/;
 
 const stripArtworkPrefix = (path) =>
   typeof path === "string" ? path.replace(ARTWORK_URL_PREFIX, "") : "";
@@ -208,7 +208,8 @@ export function planArtwork(urls, manifest, thumbnails) {
 
     const cachedName = stripArtworkPrefix(manifest[url]);
     const cached = cachedName ? join(OUT, cachedName) : null;
-    const needsRasterThumb = extension === ".png";
+    const needsRasterThumb =
+      extension === ".png" || extension === ".jpg" || extension === ".jpeg";
     const thumbnailName = `${stem}-thumb-512-fit.webp`;
     const hasThumbnail =
       stripArtworkPrefix(thumbnails[url]) === thumbnailName &&
@@ -265,7 +266,7 @@ export function applyArtworkResults(toProcess, buffers, manifest, thumbnails) {
     if (item.needsRasterThumb) {
       item.jobIndex = jobs.length;
       jobs.push({
-        sourceExt: ".png",
+        sourceExt: item.extension,
         buffer,
         targetPath: join(OUT, item.thumbnailName),
       });
@@ -292,7 +293,9 @@ export function applyArtworkResults(toProcess, buffers, manifest, thumbnails) {
         if (status === 0) {
           thumbnails[item.url] = `${ARTWORK_URL_PREFIX}${item.thumbnailName}`;
         } else if (status === 2) {
-          console.log(`  = kept original PNG (no smaller WebP preview): ${item.url}`);
+          console.log(
+            `  = kept original ${item.extension.slice(1).toUpperCase()} (no smaller WebP preview): ${item.url}`,
+          );
         } else {
           throw new Error(`Artwork thumbnail generation failed: ${status}`);
         }
