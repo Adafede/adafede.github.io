@@ -64,6 +64,7 @@ export function checkLinks(rawRoot) {
   }
 
   const dead = new Map();
+  const pathCache = new Map();
   for (const [rel, { html }] of pageIds) {
     const from = rel || "/";
     for (const href of extractTargets(html)) {
@@ -78,15 +79,25 @@ export function checkLinks(rawRoot) {
         continue;
       }
 
-      const built = resolveBuiltFile(root, resolved.pathname);
-      if (!built || !(pageIds.has(built.target) || isFile(built.filePath))) {
+      let cached = pathCache.get(resolved.pathname);
+      if (cached === undefined) {
+        const built = resolveBuiltFile(root, resolved.pathname);
+        cached = built
+          ? {
+              target: built.target,
+              exists: pageIds.has(built.target) || isFile(built.filePath),
+            }
+          : null;
+        pathCache.set(resolved.pathname, cached);
+      }
+      if (!cached || !cached.exists) {
         recordDead(dead, from, href);
         continue;
       }
 
-      if (resolved.hash && pageIds.has(built.target)) {
+      if (resolved.hash && pageIds.has(cached.target)) {
         const fragment = decodeFragment(resolved.hash.slice(1));
-        if (fragment && !pageIds.get(built.target).ids.has(fragment)) {
+        if (fragment && !pageIds.get(cached.target).ids.has(fragment)) {
           recordDead(dead, from, href);
         }
       }

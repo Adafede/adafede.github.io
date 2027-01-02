@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import html
 import logging
+import os
 import re
 import shutil
 import struct
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from scripts.build import paths
@@ -50,45 +52,60 @@ def dimensions(path: Path) -> str | None:
     return f"{width}x{height}" if width and height else None
 
 
+def _convert_one_screenshot(
+    source: Path,
+    converter: str | None,
+) -> tuple[str, tuple[str, str | None]]:
+    """Validate and optionally encode one PNG screenshot to WebP."""
+    stem = source.stem
+    size = dimensions(source)
+    if not size:
+        raise ValueError(f"Invalid PNG image (missing IHDR dimensions): {source}")
+    if not converter:
+        return stem, ("png", size)
+    target = TARGET_DIR / f"{stem}.webp"
+    width, height = map(int, size.split("x"))
+    longest_edge = max(width, height)
+    scale = MAX_DIMENSION / longest_edge if longest_edge > MAX_DIMENSION else 1
+    out_w = round(width * scale)
+    out_h = round(height * scale)
+    resize = ["-resize", str(out_w), str(out_h)] if scale < 1 else []
+    subprocess.run(
+        [
+            converter,
+            "-quiet",
+            "-q",
+            "82",
+            "-m",
+            "6",
+            "-metadata",
+            "none",
+            *resize,
+            str(source),
+            "-o",
+            str(target),
+        ],
+        check=True,
+    )
+    return stem, ("webp", f"{out_w}x{out_h}")
+
+
 def _convert_screenshots(
     converter: str | None,
 ) -> dict[str, tuple[str, str | None]]:
-    """Convert PNG screenshots to WebP when `cwebp` is available, returning `{stem: (ext, WxH)}`."""
-    rendered: dict[str, tuple[str, str | None]] = {}
-    for source in sorted(SOURCE_DIR.glob("*.png")):
-        stem = source.stem
-        size = dimensions(source)
-        if not size:
-            raise ValueError(f"Invalid PNG image (missing IHDR dimensions): {source}")
-        if converter:
-            target = TARGET_DIR / f"{stem}.webp"
-            width, height = map(int, size.split("x"))
-            longest_edge = max(width, height)
-            scale = MAX_DIMENSION / longest_edge if longest_edge > MAX_DIMENSION else 1
-            out_w = round(width * scale)
-            out_h = round(height * scale)
-            resize = ["-resize", str(out_w), str(out_h)] if scale < 1 else []
-            subprocess.run(
-                [
-                    converter,
-                    "-quiet",
-                    "-q",
-                    "82",
-                    "-m",
-                    "6",
-                    "-metadata",
-                    "none",
-                    *resize,
-                    str(source),
-                    "-o",
-                    str(target),
-                ],
-                check=True,
+    """Convert PNG screenshots to WebP in parallel when `cwebp` is available."""
+    sources = sorted(SOURCE_DIR.glob("*.png"))
+    if not sources:
+        return {}
+    if converter and len(sources) > 1:
+        max_workers = min(len(sources), os.cpu_count() or 1)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            results = list(
+                pool.map(lambda s: _convert_one_screenshot(s, converter), sources),
             )
-            rendered[stem] = ("webp", f"{out_w}x{out_h}")
-        else:
-            rendered[stem] = ("png", size)
-    return rendered
+    else:
+        results = [_convert_one_screenshot(s, converter) for s in sources]
+    return dict(results)
 
 
 def _rewrite_post_images(

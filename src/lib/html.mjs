@@ -37,9 +37,14 @@ export function resolveBuiltFile(siteDir, rawPathname) {
   return { target: `/${targetRel}`, filePath: join(siteDir, targetRel) };
 }
 
+const ESCAPE_HTML_RE = /[&<>"']/;
+const SCRIPT_OR_STYLE_TEST_RE = /<(?:script|style)\b/i;
+
 /** Escape HTML special characters for safe interpolation into text or quoted attributes. */
 export function escapeHtml(value) {
-  return String(value ?? "")
+  const text = String(value ?? "");
+  if (!ESCAPE_HTML_RE.test(text)) return text;
+  return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -139,6 +144,7 @@ function safeCodePoint(cp) {
 }
 
 export function decodeEntities(text) {
+  if (!text.includes("&")) return text;
   return text.replace(
     /&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z0-9]+));/g,
     (match, dec, hex, named) => {
@@ -151,6 +157,7 @@ export function decodeEntities(text) {
 
 export function removeScriptAndStyle(html) {
   let cleaned = String(html ?? "");
+  if (!SCRIPT_OR_STYLE_TEST_RE.test(cleaned)) return cleaned;
   let previous;
   do {
     previous = cleaned;
@@ -165,6 +172,7 @@ export function removeScriptAndStyle(html) {
  */
 export function removeComments(html) {
   let cleaned = String(html ?? "");
+  if (!cleaned.includes("<!--")) return cleaned;
   let previous;
   do {
     previous = cleaned;

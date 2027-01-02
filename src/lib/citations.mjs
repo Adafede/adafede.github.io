@@ -99,12 +99,14 @@ export function yearSuffixes(keys, entries) {
   }
   for (const [, group] of groups) {
     if (group.length < 2) continue;
-    const ordered = [...group].sort((a, b) =>
-      detex(entries.get(a)?.fields.title ?? "").localeCompare(
-        detex(entries.get(b)?.fields.title ?? ""),
-      ),
-    );
-    ordered.forEach((key, i) => out.set(key, yearSuffix(i)));
+    const decorated = group.map((key) => ({
+      key,
+      title: detex(entries.get(key)?.fields.title ?? ""),
+    }));
+    decorated.sort((a, b) => a.title.localeCompare(b.title));
+    for (let i = 0; i < decorated.length; i++) {
+      out.set(decorated[i].key, yearSuffix(i));
+    }
   }
   return out;
 }
@@ -118,11 +120,12 @@ export function buildReferencesHtml(cited, bibEntries, frontmatter = {}) {
   const self = selfCitation(frontmatter);
   if (self) entries.set(self.key, self);
 
-  const keys = [...cited.keys()].sort((a, b) =>
-    inlineCitation(entries.get(a)).localeCompare(
-      inlineCitation(entries.get(b)),
-    ),
-  );
+  const decoratedKeys = [...cited.keys()].map((key) => ({
+    key,
+    label: inlineCitation(entries.get(key)),
+  }));
+  decoratedKeys.sort((a, b) => a.label.localeCompare(b.label));
+  const keys = decoratedKeys.map((item) => item.key);
   const suffixes = yearSuffixes(keys, entries);
 
   const html = keys

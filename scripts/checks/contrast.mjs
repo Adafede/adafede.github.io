@@ -12,6 +12,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  contrast,
+  luminance,
+} from "../../src/lib/colorimetry.mjs";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SHEET = join(ROOT, "src", "styles", "tokens.css");
 
@@ -114,34 +119,7 @@ export function extractTokens(css) {
   };
 }
 
-const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-
-function hexToRgb(hex) {
-  const trimmed = String(hex ?? "").trim();
-  if (!HEX_COLOR_RE.test(trimmed)) {
-    throw new RangeError(`Invalid hex color: ${hex}`);
-  }
-  let h = trimmed.slice(1);
-  if (h.length === 3) h = [...h].map((c) => c + c).join("");
-  const n = parseInt(h, 16);
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
-
-/** WCAG 2.1 / IEC 61966-2-1 relative luminance for a `#rgb` or `#rrggbb` hex colour. */
-export function luminance(hex) {
-  const { r, g, b } = hexToRgb(hex);
-  const channel = (c) => {
-    const s = c / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-}
-
-/** WCAG 2.1 contrast ratio between two hex colours, in `[1, 21]`. */
-export function contrast(a, b) {
-  const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (l1 + 0.05) / (l2 + 0.05);
-}
+export { contrast, luminance };
 
 /** [foreground, background, required ratio (WCAG AAA 7:1), label] */
 const PAIRS = [

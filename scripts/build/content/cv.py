@@ -32,6 +32,8 @@ _ITALIC_RE = re.compile(r"(?<!\*)\*([^*]+?)\*(?!\*)")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^\s)]+)\)")
 _AUTOLINK_RE = re.compile(r"&lt;(https?://(?:(?!&gt;)\S)+)&gt;")
 _BULLET_LEAD_RE = re.compile(r"\*\*(.+?)\*\*\s*:?\s*(.*)$", re.DOTALL)
+_FILE_YEAR_RE = re.compile(r"_(\d{4})_")
+_BIO_HEADING_RE = re.compile(r"^##\s+Bio\s*\n")
 
 
 def inline_md(text: str) -> str:
@@ -117,7 +119,7 @@ def parse_cv_entry(path: Path) -> Metadata | None:
     start = int(year_match.group("from")) if year_match else None
     end = year_match.group("to") if year_match else None
 
-    file_year = re.match(r"_(\d{4})_", path.name)
+    file_year = _FILE_YEAR_RE.match(path.name)
     if start is None and file_year:
         start = int(file_year.group(1))
 
@@ -164,7 +166,7 @@ def migrate_cv() -> int:
     if bio.exists():
         target = target_dir / "bio.md"
         _, body = split_frontmatter(bio.read_text(encoding="utf-8"))
-        body = re.sub(r"^##\s+Bio\s*\n", "", body.lstrip())
+        body = _BIO_HEADING_RE.sub("", body.lstrip())
         target.write_text(convert_body(body), encoding="utf-8")
         logger.info("  + %s", target.relative_to(paths.PROJECT_ROOT))
         written += 1

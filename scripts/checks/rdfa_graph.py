@@ -1,18 +1,20 @@
-"""Parse the built site's RDFa and fail on graphs that say the wrong thing.
+r"""Parse the built site's RDFa and fail on graphs that say the wrong thing.
 
-scripts/checks/rdfa.mjs only checks that every prefix a page uses is declared. That
-passes on markup that parses into the wrong triples: an `about` that turns
-"this article has this author" into "this author has this article", or a talk
-whose IRI is also the WebPage the breadcrumb describes. Those only show up once
-the RDFa is actually parsed, so this parses it with pyRdfa, the W3C reference
-processor, and checks the graph itself:
+`scripts/checks/rdfa.mjs` validates prefix declarations and `CURIE` syntax.
+This module parses every built `HTML` page with `pyRdfa` (`W3C` reference
+processor) across a bounded `ProcessPoolExecutor` for sites with at least 16
+pages, reconstructing deterministic per-page and cross-page graph checks:
 
-  * no IRI is both a WebPage and the thing the page is about;
-  * no Person is the subject of `author` or `performer` (a reversed link);
-  * no `http://schema.org/` IRI (the site uses the https namespace);
-  * an entity's `mainEntityOfPage` is the page its fragment IRI belongs to.
-  * no HTML link type (`noopener`, `me`, …) reaches the graph as a property:
-    under a schema.org `vocab`, a bare `rel` token is one (src/lib/rdfaRel.mjs).
+  * no `IRI` is both a `schema:WebPage` and a content entity type;
+  * no `schema:Person` is the subject of `schema:author` or `schema:performer`;
+  * no `http://schema.org/` `IRI` appears (only `https://schema.org/`);
+  * every fragment entity's `schema:mainEntityOfPage` names its own page;
+  * no bare `HTML` link type (`noopener`, `me`, ...) reaches the graph as a
+    `schema.org` property.
+
+Complexity: $O(\sum_p |D_p|)$ total parse work scaled across
+$\min(\text{cores}, 8)$ worker processes; workers read directly from disk to
+minimize `IPC` serialization.
 
 Run: uv run python -m scripts.checks.rdfa_graph
 """
@@ -21,8 +23,10 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import re
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from pyRdfa import pyRdfa
@@ -131,32 +135,66 @@ def graph_problems(graph: Graph) -> list[str]:
     return problems
 
 
+_PARALLEL_THRESHOLD = 16
+
+
+def _check_single_page(
+    task: tuple[str, str],
+) -> tuple[str, list[str], list[str], list[tuple[str, str]]]:
+    """Parse and validate one HTML page in a worker process.
+
+    Reads the file directly from `(site_dir, rel)` so worker IPC transfers only
+    small path strings and extracted `IRI` summaries rather than full HTML.
+    """
+    site_dir_str, rel = task
+    path = Path(site_dir_str) / rel
+    url = f"{SITE_URL}/{rel}"
+    html = path.read_text(encoding="utf-8")
+    graph = parse_page(html, url)
+    if _TYPED_TAG_RE.search(html) and not any(graph.subjects(RDF.type, None)):
+        # An empty graph from typed markup is a parse that failed quietly;
+        # passing it would pass every check below.
+        return rel, [f"{rel}: has typed RDFa but parsed to no typed node"], [], []
+    page_problems = [f"{rel}: {p}" for p in graph_problems(graph)]
+    page_webpages = [
+        str(subject)
+        for subject in graph.subjects(RDF.type, SCHEMA.WebPage)
+        if isinstance(subject, URIRef)
+    ]
+    page_things = [
+        (str(subject), str(obj).removeprefix(str(SCHEMA)))
+        for subject, obj in graph.subject_objects(RDF.type)
+        if isinstance(subject, URIRef) and obj in PAGE_THINGS
+    ]
+    return rel, page_problems, page_webpages, page_things
+
+
 def _check_site_with_count(site_dir: Path) -> tuple[list[str], int]:
-    """Parse every page under `site_dir` and check per-page and cross-page graphs."""
+    """Parse every page under `site_dir` and check per-page and cross-page graphs.
+
+    Uses a bounded `ProcessPoolExecutor` when the site has at least
+    `_PARALLEL_THRESHOLD` HTML pages to saturate multi-core `html5lib`/`pyRdfa`
+    parsing; smaller fixture sites run in-process to avoid pool spawn overhead.
+    """
+    html_paths = sorted(site_dir.rglob("*.html"))
+    tasks = [(str(site_dir), p.relative_to(site_dir).as_posix()) for p in html_paths]
+    if len(tasks) >= _PARALLEL_THRESHOLD:
+        max_workers = min(os.cpu_count() or 1, 8, len(tasks))
+        chunksize = max(2, len(tasks) // max(1, max_workers * 2))
+        with ProcessPoolExecutor(max_workers=max_workers) as pool:
+            results = list(pool.map(_check_single_page, tasks, chunksize=chunksize))
+    else:
+        results = [_check_single_page(task) for task in tasks]
+
     problems: list[str] = []
     webpages: dict[URIRef, set[str]] = {}
     things: dict[URIRef, list[tuple[str, str]]] = {}
-    pages = 0
-    for path in sorted(site_dir.rglob("*.html")):
-        pages += 1
-        rel = path.relative_to(site_dir).as_posix()
-        url = f"{SITE_URL}/{rel}"
-        html = path.read_text(encoding="utf-8")
-        graph = parse_page(html, url)
-        if _TYPED_TAG_RE.search(html) and not any(graph.subjects(RDF.type, None)):
-            # An empty graph from typed markup is a parse that failed quietly;
-            # passing it would pass every check below.
-            problems.append(f"{rel}: has typed RDFa but parsed to no typed node")
-            continue
-        problems.extend(f"{rel}: {p}" for p in graph_problems(graph))
-        for subject in graph.subjects(RDF.type, SCHEMA.WebPage):
-            if isinstance(subject, URIRef):
-                webpages.setdefault(subject, set()).add(rel)
-        for subject, obj in graph.subject_objects(RDF.type):
-            if isinstance(subject, URIRef) and obj in PAGE_THINGS:
-                things.setdefault(subject, []).append(
-                    (rel, str(obj).removeprefix(str(SCHEMA))),
-                )
+    for rel, page_problems, page_webpages, page_things in results:
+        problems.extend(page_problems)
+        for iri in page_webpages:
+            webpages.setdefault(URIRef(iri), set()).add(rel)
+        for iri, kind in page_things:
+            things.setdefault(URIRef(iri), []).append((rel, kind))
 
     for iri in sorted(set(webpages) & set(things), key=str):
         page_refs = webpages[iri]
@@ -166,7 +204,7 @@ def _check_site_with_count(site_dir: Path) -> tuple[list[str], int]:
             problems.append(
                 f"{rel}: {iri} is both WebPage (on {', '.join(sorted(page_refs))}) and {kind}",
             )
-    return problems, pages
+    return problems, len(html_paths)
 
 
 def check_site(site_dir: Path) -> list[str]:

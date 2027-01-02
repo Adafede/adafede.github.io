@@ -1,8 +1,16 @@
-"""Build a self-contained talk map for the Eleventy build.
+r"""Build a self-contained talk map for the Eleventy build.
+
+Governing formulation
+---------------------
+Projects finite `WGS84` $(\lambda, \phi)$ degrees onto an equirectangular `SVG`
+viewport (`960 x 480`, Europe crop), applies pre-image `AABB` culling followed
+by `SoA` Sutherland-Hodgman polygon clipping (`PolygonClipArena`), aggregates
+city centroids equally per country with sqrt-area marker radii
+$r_i = 7 + 11 \sqrt{n_i / n_{\max}}$, and places labels via a 2D vertical-band
+spatial grid (`solve_marker_labels_soa`).
 
 Geocoding results are cached in `data/geocache.json` so the build needs no
-network access and stays deterministic. Talk locations become markers on an
-equirectangular projection over a Natural Earth land outline (`data/world-land.json`).
+network access and stays deterministic.
 
 Run: uv run python -m scripts.build.build_talkmap [--refresh | --check]
 """
@@ -19,13 +27,20 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Sequence
 from html import escape
 from pathlib import Path
 from typing import Any
 
 from scripts.build import paths
 from scripts.build.content.frontmatter import split_frontmatter
+from scripts.build.domain import ViewportExtent
+from scripts.build.kernels import (
+    PolygonClipArena,
+    project_point,
+    solve_marker_labels_soa,
+    validate_and_cull_wgs84_ring,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +68,16 @@ LAND_STROKE_WIDTH = 0.5
 WIDTH, HEIGHT = 960, 480
 LON_MIN, LON_MAX = -11.0, 24.0
 LAT_MIN, LAT_MAX = 35.0, 56.0
+VIEWPORT = ViewportExtent(
+    lon_min=LON_MIN,
+    lon_max=LON_MAX,
+    lat_min=LAT_MIN,
+    lat_max=LAT_MAX,
+    width_px=WIDTH,
+    height_px=HEIGHT,
+)
+_LAND_CLIP_PAD = 10.0
+_LAND_FEATURES_CACHE: tuple[Path, tuple[int, int], list[dict[str, Any]]] | None = None
 
 
 def lang_attr(tag: str) -> str:
@@ -83,15 +108,20 @@ def city_name(location: str) -> str:
 
 
 def project(lon: float, lat: float) -> tuple[float, float]:
-    """Project finite WGS84 `(lon, lat)` degrees onto SVG viewport pixels.
+    """Project finite `WGS84` `(lon, lat)` degrees onto `SVG` viewport pixels.
 
     Raises `ValueError` for non-finite coordinates.
     """
-    if not (math.isfinite(lon) and math.isfinite(lat)):
-        raise ValueError(f"Non-finite coordinates: ({lon!r}, {lat!r})")
-    x = (lon - LON_MIN) / (LON_MAX - LON_MIN) * WIDTH
-    y = (LAT_MAX - lat) / (LAT_MAX - LAT_MIN) * HEIGHT
-    return x, y
+    return project_point(
+        lon,
+        lat,
+        LON_MIN,
+        LON_MAX - LON_MIN,
+        LAT_MAX,
+        LAT_MAX - LAT_MIN,
+        WIDTH,
+        HEIGHT,
+    )
 
 
 def _clip_ring(
@@ -103,64 +133,93 @@ def _clip_ring(
 ) -> list[tuple[float, float]]:
     """Sutherland-Hodgman polygon clip against `[x_min, x_max] x [y_min, y_max]`.
 
+    Delegates to `PolygonClipArena` for zero-closure `SoA` ping-pong clipping.
     Degenerate axis-aligned intersections return the first endpoint instead of
     dividing by zero. Raises `ValueError` on non-finite input vertices.
     """
-    if any(not (math.isfinite(x) and math.isfinite(y)) for x, y in pts):
-        raise ValueError("Polygon ring contains non-finite vertex")
+    return PolygonClipArena().clip_points(pts, x_min, y_min, x_max, y_max)
 
-    def clip_edge(
-        poly: list[tuple[float, float]],
-        inside: Callable[[tuple[float, float]], bool],
-        intersect: Callable[
-            [tuple[float, float], tuple[float, float]],
-            tuple[float, float],
-        ],
-    ) -> list[tuple[float, float]]:
-        if not poly:
-            return []
-        out: list[tuple[float, float]] = []
-        prev = poly[-1]
-        prev_in = inside(prev)
-        for curr in poly:
-            curr_in = inside(curr)
-            if curr_in:
-                if not prev_in:
-                    out.append(intersect(prev, curr))
-                out.append(curr)
-            elif prev_in:
-                out.append(intersect(prev, curr))
-            prev, prev_in = curr, curr_in
-        return out
 
-    def ix_x(
-        bound: float,
-        a: tuple[float, float],
-        b: tuple[float, float],
-    ) -> tuple[float, float]:
-        dx = b[0] - a[0]
-        return a if dx == 0.0 else (bound, a[1] + (b[1] - a[1]) * (bound - a[0]) / dx)
+def clip_global_rings(
+    rings: Sequence[Sequence[Sequence[float]]],
+    pad_px: float = _LAND_CLIP_PAD,
+) -> int:
+    """Project and clip global `WGS84` rings using pre-image `AABB` culling.
 
-    def ix_y(
-        bound: float,
-        a: tuple[float, float],
-        b: tuple[float, float],
-    ) -> tuple[float, float]:
-        dy = b[1] - a[1]
-        return a if dy == 0.0 else (a[0] + (b[0] - a[0]) * (bound - a[1]) / dy, bound)
+    Reuses a single `PolygonClipArena` workspace across all rings and returns
+    the total count of surviving output vertices (`len(clipped) >= 3`).
+    """
+    lon_cmin, lon_cmax, lat_cmin, lat_cmax = VIEWPORT.inverse_screen_box(pad_px=pad_px)
+    dlon = LON_MAX - LON_MIN
+    dlat = LAT_MAX - LAT_MIN
+    x_min = -pad_px
+    y_min = -pad_px
+    x_max = WIDTH + pad_px
+    y_max = HEIGHT + pad_px
+    arena = PolygonClipArena()
+    total = 0
+    for ring in rings:
+        if len(ring) < 3:
+            continue
+        if validate_and_cull_wgs84_ring(ring, lon_cmin, lon_cmax, lat_cmin, lat_cmax):
+            continue
+        clipped = arena.clip_projected_ring(
+            ring,
+            LON_MIN,
+            dlon,
+            LAT_MAX,
+            dlat,
+            WIDTH,
+            HEIGHT,
+            x_min,
+            y_min,
+            x_max,
+            y_max,
+        )
+        if len(clipped) >= 3:
+            total += len(clipped)
+    return total
 
-    poly = clip_edge(pts, lambda p: p[0] >= x_min, lambda a, b: ix_x(x_min, a, b))
-    poly = clip_edge(poly, lambda p: p[0] <= x_max, lambda a, b: ix_x(x_max, a, b))
-    poly = clip_edge(poly, lambda p: p[1] >= y_min, lambda a, b: ix_y(y_min, a, b))
-    return clip_edge(poly, lambda p: p[1] <= y_max, lambda a, b: ix_y(y_max, a, b))
+
+def _load_land_features(path: Path) -> list[dict[str, Any]]:
+    """Read Natural Earth land GeoJSON features, cached on `(mtime_ns, size)`."""
+    global _LAND_FEATURES_CACHE
+    resolved = path.resolve()
+    stat = resolved.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    if (
+        _LAND_FEATURES_CACHE is not None
+        and _LAND_FEATURES_CACHE[0] == resolved
+        and _LAND_FEATURES_CACHE[1] == stamp
+    ):
+        return _LAND_FEATURES_CACHE[2]
+    features: list[dict[str, Any]] = json.loads(
+        resolved.read_text(encoding="utf-8"),
+    )["features"]
+    _LAND_FEATURES_CACHE = (resolved, stamp, features)
+    return features
 
 
 def land_paths() -> str:
-    """Land outlines as SVG path data, clipped to the map extent."""
+    """Land outlines as `SVG` path data, clipped to the map extent.
+
+    Applies conservative `WGS84` pre-image `AABB` culling before projecting and
+    clipping rings with a single reused `PolygonClipArena` workspace.
+    """
     if not LAND.exists():
         return ""
-    features = json.loads(LAND.read_text(encoding="utf-8"))["features"]
-    paths = []
+    features = _load_land_features(LAND)
+    lon_cmin, lon_cmax, lat_cmin, lat_cmax = VIEWPORT.inverse_screen_box(
+        pad_px=_LAND_CLIP_PAD,
+    )
+    dlon = LON_MAX - LON_MIN
+    dlat = LAT_MAX - LAT_MIN
+    x_min = -_LAND_CLIP_PAD
+    y_min = -_LAND_CLIP_PAD
+    x_max = WIDTH + _LAND_CLIP_PAD
+    y_max = HEIGHT + _LAND_CLIP_PAD
+    arena = PolygonClipArena()
+    paths_out: list[str] = []
     for feature in features:
         geometry = feature.get("geometry") or {}
         geom_type = geometry.get("type")
@@ -174,13 +233,32 @@ def land_paths() -> str:
             for ring in polygon:
                 if len(ring) < 3:
                     continue
-                points = [project(lon, lat) for lon, lat in ring]
-                clipped = _clip_ring(points, -10.0, -10.0, WIDTH + 10.0, HEIGHT + 10.0)
+                if validate_and_cull_wgs84_ring(
+                    ring,
+                    lon_cmin,
+                    lon_cmax,
+                    lat_cmin,
+                    lat_cmax,
+                ):
+                    continue
+                clipped = arena.clip_projected_ring(
+                    ring,
+                    LON_MIN,
+                    dlon,
+                    LAT_MAX,
+                    dlat,
+                    WIDTH,
+                    HEIGHT,
+                    x_min,
+                    y_min,
+                    x_max,
+                    y_max,
+                )
                 if len(clipped) < 3:
                     continue
                 d = "M" + " ".join(f"{x:.1f},{y:.1f}" for x, y in clipped) + "Z"
-                paths.append(d)
-    return "".join(paths)
+                paths_out.append(d)
+    return "".join(paths_out)
 
 
 def write_land(d: str) -> None:
@@ -347,46 +425,37 @@ def place_markers(
 ) -> list[tuple[str, dict[str, Any], float, float, float, float]]:
     """Compute marker centroids, sqrt-area radii, and non-overlapping label Y positions.
 
-    Each city has equal weight in the country centroid; labels are shifted downward
-    in rank order using the sum of both label half-widths for horizontal clearance.
-    Complexity: O(n^2) over country count n.
+    Each city has equal weight in the country centroid; label placement uses
+    `solve_marker_labels_soa` for horizontal-interval-pruned collision checks
+    in flat `SoA` layout.
     """
     biggest = max((len(entry["talks"]) for _, entry in ranked), default=1)
-    discs = []
+    countries: list[str] = []
+    entries: list[dict[str, Any]] = []
+    xs: list[float] = []
+    ys: list[float] = []
+    radii: list[float] = []
+    half_widths: list[float] = []
+
     for country, entry in ranked:
         coords = list(entry["coords"].values())
         mean_lat = sum(lat for lat, _ in coords) / len(coords)
         mean_lon = sum(lon for _, lon in coords) / len(coords)
         x, y = project(mean_lon, mean_lat)
-        radius = 7 + 11 * math.sqrt(len(entry["talks"]) / biggest)
-        discs.append((country, entry, x, y, radius))
+        talk_count = len(entry["talks"])
+        radius = 7 + 11 * math.sqrt(talk_count / biggest)
+        countries.append(country)
+        entries.append(entry)
+        xs.append(x)
+        ys.append(y)
+        radii.append(radius)
+        half_widths.append(5.2 * len(f"{country} {talk_count}"))
 
-    labels: list[tuple[float, float, float]] = []
-    positioned = []
-    for country, entry, x, y, radius in discs:
-        half_width = 5.2 * len(f"{country} {len(entry['talks'])}")
-        label_y = min(y + radius + 14, HEIGHT - 8.0)
-        for step in range(14):
-            candidate_y = y + radius + 14 + step * 15
-            if candidate_y > HEIGHT - 8.0:
-                break
-            label_y = candidate_y
-            clash_label = any(
-                abs(px - x) < half_width + pw + 6 and abs(py - label_y) < 14
-                for px, py, pw in labels
-            )
-            clash_dot = any(
-                abs(dx - x) < half_width + dr + 4
-                and label_y - 6 < dy + dr
-                and label_y + 6 > dy - dr
-                for _, _, dx, dy, dr in discs
-                if not (abs(dx - x) < 0.5 and abs(dy - y) < 0.5)
-            )
-            if not (clash_label or clash_dot):
-                break
-        labels.append((x, label_y, half_width))
-        positioned.append((country, entry, x, y, radius, label_y))
-    return positioned
+    label_ys = solve_marker_labels_soa(xs, ys, radii, half_widths, HEIGHT)
+    return [
+        (countries[i], entries[i], xs[i], ys[i], radii[i], label_ys[i])
+        for i in range(len(countries))
+    ]
 
 
 def render_markers(

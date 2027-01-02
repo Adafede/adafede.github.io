@@ -20,6 +20,11 @@ FENCED_BLOCK_RE = re.compile(
     r"^```[^\n]*\n.*?^```[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
+QUARTO_CELL_RE = re.compile(
+    r"^```\{[a-zA-Z0-9_]+\}[ \t]*\n.*?^```[ \t]*$",
+    re.MULTILINE | re.DOTALL,
+)
+ATTR_PAIR_RE = re.compile(r'([a-zA-Z_:][\w:.-]*)="([^"]*)"')
 IMAGE_LINK_RE = re.compile(
     r"""(?P<attr>\]\(|src=")(?:\.\./)+(?:static/)?(?P<path>images/[^")\s]+)""",
 )
@@ -32,9 +37,7 @@ def absolutise_images(body: str) -> str:
 
 
 def _attrs_to_html(raw: str) -> str:
-    out = []
-    for key, value in re.findall(r'([a-zA-Z_:][\w:.-]*)="([^"]*)"', raw):
-        out.append(f'{key}="{value}"')
+    out = [f'{key}="{value}"' for key, value in ATTR_PAIR_RE.findall(raw)]
     return (" " + " ".join(out)) if out else ""
 
 
@@ -73,12 +76,7 @@ def convert_body(body: str) -> str:
         lang = CODE_FENCE_RE.sub(r"```\1", match.group(0))
         return QUARTO_OPTION_RE.sub("", lang)
 
-    body = re.sub(
-        r"^```\{[a-zA-Z0-9_]+\}[ \t]*\n.*?^```[ \t]*$",
-        _clean_quarto_cell,
-        body,
-        flags=re.MULTILINE | re.DOTALL,
-    )
+    body = QUARTO_CELL_RE.sub(_clean_quarto_cell, body)
 
     def _rewrite(chunk: str) -> str:
         chunk = QUARTO_OPTION_RE.sub("", chunk)

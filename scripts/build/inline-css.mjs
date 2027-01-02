@@ -19,77 +19,242 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { transform } from "lightningcss";
 
-import { htmlFiles, removeComments, removeScriptAndStyle } from "../../src/lib/html.mjs";
+import { htmlFiles } from "../../src/lib/html.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DEFAULT_SITE = join(ROOT, "dist");
 const CSS_LINK = /[ \t]*<link rel="stylesheet" href="\/styles\.css"\s*\/?>\n?/g;
 const CSS_LINK_TEST = /<link rel="stylesheet" href="\/styles\.css"\s*\/?>/;
 const ANY_STYLE = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
-const OPEN_TAG_RE =
-  /<([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?)\s*\/?>/g;
 const TAG_ATTR_RE =
   /([a-zA-Z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const CLASS_IN_SELECTOR = /\.([a-zA-Z_][\w-]*)/g;
-const ID_IN_SELECTOR = /#([a-zA-Z_][\w-]*)/g;
 const CUSTOM_PROP_DECL_RE =
   /(--[\w-]+)\s*:(?:[^;}"'u]|"[^"]*"|'[^']*'|url\([^)]*\)|u)*;?/g;
+const VAR_REF_RE = /var\(\s*(--[\w-]+)/g;
+const VAR_REF_CHECK_RE = /var\(\s*(--[\w-]+)\s*([,)])/g;
+const CUSTOM_PROP_DEF_RE = /(--[\w-]+)\s*:/g;
+const SENTINEL_STRIP_RE = /(?:,\.__unused__)+|\.__unused__,/g;
 
-/** Extract used tags, classes, ids, and attributes from opening HTML tags only. */
+function isAsciiAlpha(code) {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function isTagNameChar(code) {
+  return (
+    isAsciiAlpha(code) ||
+    (code >= 48 && code <= 57) ||
+    code === 45 || // -
+    code === 58 // :
+  );
+}
+
+function isRawTextCloseTag(html, pos, tagName) {
+  const len = tagName.length;
+  if (pos + 2 + len > html.length) return false;
+  if (html.charCodeAt(pos) !== 60 || html.charCodeAt(pos + 1) !== 47) return false;
+  for (let k = 0; k < len; k++) {
+    const ch = html.charCodeAt(pos + 2 + k);
+    const lc = ch >= 65 && ch <= 90 ? ch + 32 : ch;
+    if (lc !== tagName.charCodeAt(k)) return false;
+  }
+  const after = pos + 2 + len;
+  if (after >= html.length) return false;
+  const endCh = html.charCodeAt(after);
+  return endCh === 62 || endCh === 32 || endCh === 9 || endCh === 10 || endCh === 13 || endCh === 12;
+}
+
+/**
+ * Extract used tags, classes, ids, and attributes in a single linear `O(N)`
+ * pass over opening HTML tags while skipping comments, `<script>`, and `<style>`
+ * blocks inline without allocating stripped intermediate copies of the document.
+ */
 export function extractUsedSymbols(html) {
-  const cleaned = removeComments(removeScriptAndStyle(html));
+  const text = String(html ?? "");
+  const n = text.length;
   const classes = new Set();
   const ids = new Set();
   const tags = new Set();
   const attrNames = new Set();
   const attrPairs = new Set();
 
-  for (const tagMatch of cleaned.matchAll(OPEN_TAG_RE)) {
-    tags.add(tagMatch[1].toLowerCase());
-    const attrBlob = tagMatch[2];
-    if (!attrBlob) continue;
-    for (const attr of attrBlob.matchAll(TAG_ATTR_RE)) {
-      const name = attr[1].toLowerCase();
-      const value = attr[2] ?? attr[3] ?? attr[4];
-      attrNames.add(name);
-      if (value !== undefined) attrPairs.add(`${name}=${value}`);
-      if (name === "class" && value) {
-        for (const cls of value.split(/\s+/)) {
-          if (cls) classes.add(cls);
+  let i = 0;
+  while (i < n) {
+    const lt = text.indexOf("<", i);
+    if (lt === -1) break;
+
+    if (text.charCodeAt(lt + 1) === 33 && text.startsWith("<!--", lt)) {
+      const commentEnd = text.indexOf("-->", lt + 4);
+      i = commentEnd === -1 ? n : commentEnd + 3;
+      continue;
+    }
+
+    const first = text.charCodeAt(lt + 1);
+    if (!isAsciiAlpha(first)) {
+      i = lt + 1;
+      continue;
+    }
+
+    let nameEnd = lt + 2;
+    while (nameEnd < n && isTagNameChar(text.charCodeAt(nameEnd))) nameEnd++;
+    const tagName = text.slice(lt + 1, nameEnd).toLowerCase();
+
+    // Scan forward to matching unquoted `>`.
+    let j = nameEnd;
+    let quote = 0;
+    while (j < n) {
+      const ch = text.charCodeAt(j);
+      if (quote !== 0) {
+        if (ch === quote) quote = 0;
+      } else if (ch === 34 || ch === 39) {
+        quote = ch;
+      } else if (ch === 62) {
+        break;
+      } else if (ch === 60) {
+        // Malformed unclosed `<` before `>`: treat current `<` as text.
+        j = -1;
+        break;
+      }
+      j++;
+    }
+    if (j === -1 || j >= n) {
+      i = lt + 1;
+      continue;
+    }
+
+    if (tagName === "script" || tagName === "style") {
+      let scan = j + 1;
+      let closeEnd = n;
+      while (scan < n) {
+        const nextLt = text.indexOf("</", scan);
+        if (nextLt === -1) break;
+        if (isRawTextCloseTag(text, nextLt, tagName)) {
+          const gt = text.indexOf(">", nextLt + 2 + tagName.length);
+          closeEnd = gt === -1 ? n : gt + 1;
+          break;
         }
-      } else if (name === "id" && value) {
-        ids.add(value);
+        scan = nextLt + 2;
+      }
+      i = closeEnd;
+      continue;
+    }
+
+    tags.add(tagName);
+    if (j > nameEnd) {
+      const attrBlob = text.slice(nameEnd, j);
+      TAG_ATTR_RE.lastIndex = 0;
+      let attr;
+      while ((attr = TAG_ATTR_RE.exec(attrBlob)) !== null) {
+        const name = attr[1].toLowerCase();
+        const value = attr[2] ?? attr[3] ?? attr[4];
+        attrNames.add(name);
+        if (value !== undefined) attrPairs.add(`${name}=${value}`);
+        if (name === "class" && value) {
+          for (const cls of value.split(/\s+/)) {
+            if (cls) classes.add(cls);
+          }
+        } else if (name === "id" && value) {
+          ids.add(value);
+        }
       }
     }
+    i = j + 1;
   }
 
   return { classes, ids, tags, attrNames, attrPairs };
 }
 
-function indexCssSymbols(css) {
-  // Strip url(...) so extensions like `.svg` in `url("/logos/doi.svg")` are not indexed as classes.
-  const selectorsOnly = css.replace(/url\([^)]*\)/g, "");
-  const definedClasses = [
-    ...new Set([...selectorsOnly.matchAll(CLASS_IN_SELECTOR)].map((m) => m[1])),
-  ];
-  const definedIds = [
-    ...new Set(
-      [
-        ...selectorsOnly
-          .replace(/#[0-9a-fA-F]{3,8}\b/g, "")
-          .matchAll(ID_IN_SELECTOR),
-      ].map((m) => m[1]),
-    ),
-  ];
-  return { definedClasses, definedIds, buffer: Buffer.from(css) };
+/**
+ * Index the exact finite selector basis $\mathcal{S}$ of a stylesheet via a
+ * single read-only LightningCSS AST pass so both pruning and quotient cache
+ * keying operate strictly on symbols that appear in the stylesheet.
+ */
+export function indexCssSymbols(css) {
+  const buffer = Buffer.from(css);
+  const definedClassesSet = new Set();
+  const definedIdsSet = new Set();
+  const definedTagsSet = new Set();
+  const definedAttrNamesSet = new Set();
+  const definedAttrPairsSet = new Set();
+
+  const walkSelector = (sel) => {
+    for (const comp of sel) {
+      if (comp.type === "class") {
+        definedClassesSet.add(comp.name);
+      } else if (comp.type === "id") {
+        definedIdsSet.add(comp.name);
+      } else if (comp.type === "type") {
+        definedTagsSet.add(comp.name.toLowerCase());
+      } else if (comp.type === "attribute") {
+        const attr = comp.name.toLowerCase();
+        definedAttrNamesSet.add(attr);
+        if (comp.operation?.operator === "equal") {
+          definedAttrPairsSet.add(`${attr}=${comp.operation.value}`);
+        }
+      }
+      if (Array.isArray(comp.selectors)) {
+        for (const inner of comp.selectors) walkSelector(inner);
+      }
+    }
+  };
+
+  transform({
+    filename: "index.css",
+    code: buffer,
+    minify: false,
+    visitor: {
+      Selector(sel) {
+        walkSelector(sel);
+      },
+    },
+  });
+
+  return {
+    definedClasses: [...definedClassesSet],
+    definedIds: [...definedIdsSet],
+    definedClassesSet,
+    definedIdsSet,
+    definedTagsSet,
+    definedAttrNamesSet,
+    definedAttrPairsSet,
+    buffer,
+  };
+}
+
+function intersectSorted(usedSet, basisSet) {
+  const out = [];
+  for (const item of basisSet) {
+    if (usedSet.has(item)) out.push(item);
+  }
+  out.sort();
+  return out;
+}
+
+/**
+ * Compute the canonical selector-basis quotient key $\Pi_{\mathcal{S}}(U)$ for
+ * caching pruned stylesheets across pages sharing the same relevant DOM profile.
+ */
+export function selectorBasisCacheKey(used, cssIndex, extraCss = "") {
+  return JSON.stringify([
+    intersectSorted(used.classes, cssIndex.definedClassesSet),
+    intersectSorted(used.ids, cssIndex.definedIdsSet),
+    intersectSorted(used.tags, cssIndex.definedTagsSet),
+    intersectSorted(used.attrNames, cssIndex.definedAttrNamesSet),
+    intersectSorted(used.attrPairs, cssIndex.definedAttrPairsSet),
+    extraCss,
+  ]);
 }
 
 function validateCustomProperties(css, extraCss, pageLabel) {
   const fullScope = `${css}\n${extraCss}`;
   const definedVars = new Set();
-  for (const m of fullScope.matchAll(/(--[\w-]+)\s*:/g)) definedVars.add(m[1]);
+  CUSTOM_PROP_DEF_RE.lastIndex = 0;
+  let m;
+  while ((m = CUSTOM_PROP_DEF_RE.exec(fullScope)) !== null) {
+    definedVars.add(m[1]);
+  }
   const orphanSet = new Set();
-  for (const m of fullScope.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
+  VAR_REF_CHECK_RE.lastIndex = 0;
+  while ((m = VAR_REF_CHECK_RE.exec(fullScope)) !== null) {
     if (m[2] === ")" && !definedVars.has(m[1])) orphanSet.add(m[1]);
   }
   if (orphanSet.size > 0) {
@@ -100,24 +265,84 @@ function validateCustomProperties(css, extraCss, pageLabel) {
   }
 }
 
+/**
+ * Eliminate unreachable CSS custom properties in linear $O(|V| + |E|)$ time
+ * using dependency-graph BFS seeded from `extraCss` and all non-declaration
+ * `var(--x)` sites in `css`.
+ */
 function pruneUnusedCustomProperties(css, extraCss) {
-  const extraUsedVars = new Set();
-  for (const m of extraCss.matchAll(/var\(\s*(--[\w-]+)/g)) {
-    extraUsedVars.add(m[1]);
-  }
-  let pruned = css;
-  while (true) {
-    const usedVars = new Set(extraUsedVars);
-    for (const m of pruned.matchAll(/var\(\s*(--[\w-]+)/g)) {
-      usedVars.add(m[1]);
+  const decls = [];
+  const deps = new Map();
+  CUSTOM_PROP_DECL_RE.lastIndex = 0;
+  let m;
+  while ((m = CUSTOM_PROP_DECL_RE.exec(css)) !== null) {
+    const full = m[0];
+    const name = m[1];
+    const start = m.index;
+    const end = start + full.length;
+    decls.push({ start, end, name });
+
+    let depList = deps.get(name);
+    if (!depList) {
+      depList = [];
+      deps.set(name, depList);
     }
-    const next = pruned.replace(CUSTOM_PROP_DECL_RE, (decl, name) =>
-      usedVars.has(name) ? decl : "",
-    );
-    if (next === pruned) break;
-    pruned = next;
+    VAR_REF_RE.lastIndex = 0;
+    let depMatch;
+    while ((depMatch = VAR_REF_RE.exec(full)) !== null) {
+      depList.push(depMatch[1]);
+    }
   }
-  return pruned.replace(/:root\{\}/g, "").replace(/@media[^{]+\{\}/g, "");
+  if (decls.length === 0) return css;
+
+  const live = new Set();
+  const queue = [];
+  const seedFrom = (text) => {
+    VAR_REF_RE.lastIndex = 0;
+    let ref;
+    while ((ref = VAR_REF_RE.exec(text)) !== null) {
+      const name = ref[1];
+      if (!live.has(name)) {
+        live.add(name);
+        queue.push(name);
+      }
+    }
+  };
+
+  if (extraCss) seedFrom(extraCss);
+  let cursor = 0;
+  for (const decl of decls) {
+    if (decl.start > cursor) seedFrom(css.slice(cursor, decl.start));
+    cursor = decl.end;
+  }
+  if (cursor < css.length) seedFrom(css.slice(cursor));
+
+  // BFS reachability over the custom-property dependency graph.
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head];
+    const nextList = deps.get(current);
+    if (!nextList) continue;
+    for (let k = 0; k < nextList.length; k++) {
+      const dep = nextList[k];
+      if (!live.has(dep)) {
+        live.add(dep);
+        queue.push(dep);
+      }
+    }
+  }
+
+  let out = "";
+  let pos = 0;
+  let removedAny = false;
+  for (const decl of decls) {
+    if (live.has(decl.name)) continue;
+    out += css.slice(pos, decl.start);
+    pos = decl.end;
+    removedAny = true;
+  }
+  if (!removedAny) return css;
+  out += css.slice(pos);
+  return out.replace(/:root\{\}/g, "").replace(/@media[^{]+\{\}/g, "");
 }
 
 function pruneSelectors(cssIndex, unused, isMissing) {
@@ -170,7 +395,7 @@ function pruneSelectors(cssIndex, unused, isMissing) {
     },
   });
 
-  return code.toString().replace(/(?:,\.__unused__)+|\.__unused__,/g, "");
+  return code.toString().replace(SENTINEL_STRIP_RE, "");
 }
 
 /**
@@ -239,14 +464,7 @@ export function inlineSiteCss(siteDir = DEFAULT_SITE) {
     const extraCss = extraStyles.join("\n");
 
     const used = extractUsedSymbols(html);
-    const key = JSON.stringify([
-      [...used.classes].sort(),
-      [...used.ids].sort(),
-      [...used.tags].sort(),
-      [...used.attrNames].sort(),
-      [...used.attrPairs].sort(),
-      extraCss,
-    ]);
+    const key = selectorBasisCacheKey(used, cssIndex, extraCss);
 
     let out = purgedCache.get(key);
     if (out === undefined) {

@@ -7,6 +7,9 @@ from typing import Any
 
 import yaml
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_YAML_DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+
 Metadata = dict[str, Any]
 
 FRONTMATTER_RE = re.compile(
@@ -28,11 +31,15 @@ ALWAYS_EMITTED = frozenset({"tags"})
 
 
 def split_frontmatter(text: str) -> tuple[Metadata, str]:
-    """Split leading YAML frontmatter from Markdown body text."""
+    """Split leading YAML frontmatter from Markdown body text.
+
+    Uses compiled `LibYAML` (`CSafeLoader`) when available, preserving exact
+    `SafeLoader` type resolution semantics at `O(N)` parse time.
+    """
     match = FRONTMATTER_RE.match(text)
     if not match:
         return {}, text
-    loaded = yaml.safe_load(match.group(1))
+    loaded = yaml.load(match.group(1), Loader=_YAML_LOADER)
     return (loaded if isinstance(loaded, dict) else {}), text[match.end() :]
 
 
@@ -53,8 +60,18 @@ def normalize_url(value: Any) -> str | None:
 
 
 def dump_frontmatter(data: Metadata) -> str:
-    """Serialize frontmatter mapping as a delimited YAML header block."""
-    dumped = yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100)
+    """Serialize frontmatter mapping as a delimited YAML header block.
+
+    Uses compiled `LibYAML` (`CSafeDumper`) when available while preserving
+    insertion order (`sort_keys=False`), Unicode output, and 100-column width.
+    """
+    dumped = yaml.dump(
+        data,
+        Dumper=_YAML_DUMPER,
+        sort_keys=False,
+        allow_unicode=True,
+        width=100,
+    )
     return f"---\n{dumped}---\n\n"
 
 

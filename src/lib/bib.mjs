@@ -133,34 +133,38 @@ const TEX_LETTERS = {
   OE: "Œ",
   ss: "ß",
 };
+const DETEX_META_RE = /[\\{}]/;
+
 /** `{\"o}` -> `ö`, `{\v r}` -> `ř`, drop the remaining TeX braces. */
 export function detex(input) {
-  return (
-    String(input ?? "")
-      // braced accent: \", \', \v{...}, or the { \"o } / {\v r} form
-      .replace(
-        /\\(["'`^~=.])\s*\{?\\?([A-Za-z])\}?/g,
-        (m, acc, ch) => compose(ACCENTS[acc], ch) ?? m,
-      )
-      .replace(
-        /\\([cvurHkd])(?:\s+([A-Za-z])|\s*\{([A-Za-z])\})/g,
-        (m, acc, ch1, ch2) => compose(ACCENTS[acc], ch1 || ch2) ?? m,
-      )
-      .replace(
-        /\\(aa|AA|ae|AE|oe|OE|ss|[oOlL])(?![a-zA-Z])\s*/g,
-        (_, cmd) => TEX_LETTERS[cmd] ?? "",
-      )
-      .replace(/\\([&_%#$"])/g, "$1")
-      .replace(/\\([{}])/g, (_, ch) =>
-        ch === "{" ? "\x00LB\x00" : "\x00RB\x00",
-      )
-      .replace(/\\[a-zA-Z]+\s*/g, "")
-      .replace(/[{}]/g, "")
-      .replace(/\x00LB\x00/g, "{")
-      .replace(/\x00RB\x00/g, "}")
-      .replace(/\s+/g, " ")
-      .trim()
-  );
+  const str = String(input ?? "");
+  if (!DETEX_META_RE.test(str)) {
+    return str.replace(/\s+/g, " ").trim();
+  }
+  return str
+    // braced accent: \", \', \v{...}, or the { \"o } / {\v r} form
+    .replace(
+      /\\(["'`^~=.])\s*\{?\\?([A-Za-z])\}?/g,
+      (m, acc, ch) => compose(ACCENTS[acc], ch) ?? m,
+    )
+    .replace(
+      /\\([cvurHkd])(?:\s+([A-Za-z])|\s*\{([A-Za-z])\})/g,
+      (m, acc, ch1, ch2) => compose(ACCENTS[acc], ch1 || ch2) ?? m,
+    )
+    .replace(
+      /\\(aa|AA|ae|AE|oe|OE|ss|[oOlL])(?![a-zA-Z])\s*/g,
+      (_, cmd) => TEX_LETTERS[cmd] ?? "",
+    )
+    .replace(/\\([&_%#$"])/g, "$1")
+    .replace(/\\([{}])/g, (_, ch) =>
+      ch === "{" ? "\x00LB\x00" : "\x00RB\x00",
+    )
+    .replace(/\\[a-zA-Z]+\s*/g, "")
+    .replace(/[{}]/g, "")
+    .replace(/\x00LB\x00/g, "{")
+    .replace(/\x00RB\x00/g, "}")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 const COMBINING = {
   diaeresis: "\u0308",

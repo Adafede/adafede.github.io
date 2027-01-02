@@ -1,13 +1,19 @@
-"""Build the "areas of expertise" circle packing for the Eleventy build.
+r"""Build the "areas of expertise" circle packing for the Eleventy build.
 
-A SPARQL query against QLever scores topics by where they appear in the
-Wikidata record — asserted on the person, used as a main subject of their
-works, or derived from one — and circlify packs a circle per topic, sized by
-that score. The circles link to their Wikidata items.
+Governing formulation
+---------------------
+A `SPARQL` query against `QLever` scores topics by their `Wikidata` graph
+provenance (`P101`, `P921`, `P4510`, and `P279` subclass chains). Positive
+scores $s_i > 0$ map to target areas $a_i = s_i^2$, packed by `circlify` within
+an enclosure of radius $R_{\mathrm{enc}} = 300$, shrunk by `GAP / 2 = 1.5` so
+strokes never overlap, colored via direct `batlowK.txt` `float64` `LUT`
+sampling (avoiding top-level `matplotlib` startup overhead), and paired with
+the maximum-contrast text ink (`#000000` or `#ffffff`) under `WCAG 2.1`
+luminance.
 
   * the query runs on demand (`--refresh`), and its result is committed to
     `data/expertise.json` so builds stay offline and reproducible;
-  * the SVG is inlined as an include (`build/includes/expertise.njk`) so it
+  * the `SVG` is inlined as an include (`build/includes/expertise.njk`) so it
     follows the page's `prefers-color-scheme` tokens;
   * the drawing is marked decorative and the topics are repeated as a focusable
     list underneath so keyboard and screen-reader users reach every topic.
@@ -30,11 +36,16 @@ from html import escape
 from typing import Any
 
 import circlify as _circlify_module
-import matplotlib.colors as mcolors
 from circlify import Circle
-from cmcrameri import cm
 
 from scripts.build import paths
+from scripts.build.kernels import (
+    cie_relative_luminance,
+    load_batlowk_lut,
+    rgba_to_hex,
+    sample_listed_lut,
+    wcag_contrast_ratio,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,27 +163,18 @@ def font_size(lines: list[str], radius: float) -> int:
 # CSS default fill on .expertise__pack must match INK_DARK.
 INK_DARK = "#000000"
 INK_LIGHT = "#ffffff"
-_INK_DARK_RGBA = mcolors.to_rgba(INK_DARK)
-_INK_LIGHT_RGBA = mcolors.to_rgba(INK_LIGHT)
-
-
-def _channel_luminance(value: float) -> float:
-    """Linearise one sRGB channel in `[0, 1]` per WCAG 2.1 / IEC 61966-2-1."""
-    if not math.isfinite(value) or value < 0.0 or value > 1.0:
-        raise ValueError(f"sRGB channel out of [0, 1]: {value!r}")
-    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+_INK_DARK_RGBA = (0.0, 0.0, 0.0, 1.0)
+_INK_LIGHT_RGBA = (1.0, 1.0, 1.0, 1.0)
 
 
 def relative_luminance(rgba: Sequence[float]) -> float:
-    """WCAG 2.1 relative luminance for RGB/RGBA channels in `[0, 1]`."""
-    red, green, blue = (_channel_luminance(c) for c in rgba[:3])
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+    """`WCAG 2.1` relative luminance for RGB/RGBA channels in `[0, 1]`."""
+    return cie_relative_luminance(rgba)
 
 
 def contrast_ratio(first: Sequence[float], second: Sequence[float]) -> float:
-    """WCAG 2.1 contrast ratio between two colours, in `[1, 21]`."""
-    a, b = relative_luminance(first), relative_luminance(second)
-    return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    """`WCAG 2.1` contrast ratio between two colours, in `[1, 21]`."""
+    return wcag_contrast_ratio(first, second)
 
 
 def ink_for(rgba: Sequence[float]) -> str:
@@ -215,7 +217,7 @@ def _render_circle_svg(
     text = display_label(label)
     cx, cy = center + circle.x, center + circle.y
     r = max(1.0, circle.r - GAP / 2)
-    fill = mcolors.to_hex(rgba)
+    fill = rgba_to_hex(rgba)
     ink = ink_for(rgba)
     lines = wrap(text, r)
     size = font_size(lines, r)
@@ -264,7 +266,7 @@ def render(data: dict[str, Any]) -> str:
     topics = data["topics"]
     meta = {qid: (label, score) for qid, label, score in topics}
     circles = pack_topics(topics)
-    cmap: mcolors.Colormap = cm.batlowK
+    lut = load_batlowk_lut()
     denom = max(1, len(circles) - 1)
 
     parts = [
@@ -285,7 +287,7 @@ def render(data: dict[str, Any]) -> str:
         if not isinstance(qid, str) or qid not in meta:
             continue
         label, score = meta[qid]
-        rgba = cmap(1 - index / denom)
+        rgba = sample_listed_lut(lut, 1 - index / denom)
         parts.extend(_render_circle_svg(circle, qid, label, score, rgba, ENCLOSURE_R))
     parts.append("</svg>")
     parts.extend(_render_topic_list(topics))

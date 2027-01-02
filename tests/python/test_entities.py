@@ -7,27 +7,15 @@ from pathlib import Path
 
 import yaml
 
+from scripts.build.kernels import verify_orcid_checksum
+
 ROOT = Path(__file__).resolve().parents[2]
 ENTITIES_DIR = ROOT / "content" / "entities"
 ORCID_RE = re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 QID_RE = re.compile(r"^Q\d+$")
 ROR_RE = re.compile(r"^https://ror\.org/0[a-z0-9]{6}\d{2}$")
 
-
-def _orcid_checksum_valid(orcid: str) -> bool:
-    """Validate an ORCID check digit per ISO/IEC 7064 (MOD 11-2)."""
-    digits = orcid.replace("-", "")
-    if len(digits) != 16:
-        return False
-    total = 0
-    for ch in digits[:-1]:
-        if not ch.isdigit():
-            return False
-        total = (total + int(ch)) * 2
-    rem = total % 11
-    res = (12 - rem) % 11
-    expected = "X" if res == 10 else str(res)
-    return digits[-1] == expected
+_orcid_checksum_valid = verify_orcid_checksum
 
 
 def _load_records(kind: str) -> list[tuple[Path, dict]]:

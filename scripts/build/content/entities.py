@@ -16,11 +16,15 @@ from scripts.build.content.frontmatter import (
 )
 
 logger = logging.getLogger(__name__)
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _YAML_CACHE: dict[Path, tuple[tuple[int, int], Metadata]] = {}
 
 
 def load_yaml(path: Path) -> Metadata:
-    """Read a YAML file as a dictionary, invalidated on `(mtime_ns, size)` change."""
+    """Read a YAML file as a dictionary, invalidated on `(mtime_ns, size)` change.
+
+    Uses compiled `LibYAML` (`CSafeLoader`) when available for `O(N)` parsing.
+    """
     resolved = path.resolve()
     stat = resolved.stat()
     stamp = (stat.st_mtime_ns, stat.st_size)
@@ -28,7 +32,7 @@ def load_yaml(path: Path) -> Metadata:
     if cached is not None and cached[0] == stamp:
         return cached[1]
     with resolved.open(encoding="utf-8") as fh:
-        loaded = yaml.safe_load(fh)
+        loaded = yaml.load(fh, Loader=_YAML_LOADER)
         data = loaded if isinstance(loaded, dict) else {}
     _YAML_CACHE[resolved] = (stamp, data)
     return data

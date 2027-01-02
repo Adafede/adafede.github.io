@@ -67,6 +67,7 @@ export function checkRdfa(rawRoot) {
     const bodyScope = html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, "");
     for (const m of bodyScope.matchAll(TAG_RE)) {
       const tag = m[0];
+      if (!tag.includes(":")) continue;
       for (const attr of RDFA_ATTRS) {
         const attrMatch = ATTR_RES[attr].exec(tag);
         const value = attrMatch ? (attrMatch[1] ?? attrMatch[2]) : "";
